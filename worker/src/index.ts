@@ -122,10 +122,6 @@ async function checkout(request: Request, env: WorkerEnv): Promise<Response> {
 }
 
 async function processPaidSession(sessionId: string, eventId: string, env: WorkerEnv): Promise<void> {
-  const duplicateEvent = await env.DB.prepare("SELECT 1 FROM stripe_events WHERE event_id = ?")
-    .bind(eventId).first();
-  if (duplicateEvent) return;
-
   const intent = await env.DB.prepare("SELECT * FROM checkout_intents WHERE session_id = ?").bind(sessionId).first<Intent>();
   if (!intent) throw new Error("Checkout intent not found; retry webhook");
   const session = await stripeClient(env).checkout.sessions.retrieve(sessionId, { expand: ["line_items"] });
@@ -145,44 +141,41 @@ async function processPaidSession(sessionId: string, eventId: string, env: Worke
   const tokenHash = await hash(token);
   const encryptedToken = await encryptToken(token, env.TOKEN_ENCRYPTION_KEY);
   const timestamp = now();
-  const purchase = await env.DB.prepare(
-    `INSERT INTO purchases (id, session_id, payment_intent_id, email, amount, currency, recovery_token_hash, status, created_at, revoked_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM revoked_payments WHERE payment_intent_id = ?) THEN 'revoked' ELSE 'paid' END, ?,
-     (SELECT revoked_at FROM revoked_payments WHERE payment_intent_id = ?)) ON CONFLICT(session_id) DO NOTHING
-     RETURNING id, status`
-  ).bind(purchaseId, sessionId, paymentIntent, email, session.amount_total, session.currency, tokenHash, paymentIntent, timestamp, paymentIntent)
-    .first<{ id: string; status: string }>();
-
   await env.DB.batch([
     env.DB.prepare(
+      `INSERT INTO purchases (id, session_id, payment_intent_id, email, amount, currency, recovery_token_hash, status, created_at, updated_at, refunded_at, revoked_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM revoked_payments WHERE payment_intent_id = ?) THEN 'revoked' ELSE 'paid' END, ?, ?,
+       (SELECT refunded_at FROM refunded_payments WHERE payment_intent_id = ?),
+       (SELECT revoked_at FROM revoked_payments WHERE payment_intent_id = ?))
+       ON CONFLICT(session_id) DO NOTHING`
+    ).bind(purchaseId, sessionId, paymentIntent, email, session.amount_total, session.currency, tokenHash, paymentIntent, timestamp, timestamp, paymentIntent, paymentIntent),
+    env.DB.prepare(
+      `INSERT INTO email_outbox (purchase_id, encrypted_token)
+       SELECT id, ? FROM purchases WHERE session_id = ?
+       AND NOT EXISTS (SELECT 1 FROM revoked_payments WHERE payment_intent_id = purchases.payment_intent_id)
+       ON CONFLICT(purchase_id) DO NOTHING`
+    ).bind(encryptedToken, sessionId),
+    env.DB.prepare(
       "UPDATE checkout_intents SET status = COALESCE((SELECT status FROM purchases WHERE session_id = ?), status) WHERE session_id = ?"
-    ).bind(sessionId, sessionId)
+    ).bind(sessionId, sessionId),
+    env.DB.prepare(
+      "INSERT OR IGNORE INTO stripe_events (event_id, created_at) VALUES (?, ?)"
+    ).bind(eventId, timestamp)
   ]);
 
-  const status = purchase?.status;
-  let purchaseIdToEnqueue: string | null = null;
-  if (status === "paid" && purchase) {
-    await env.DB.prepare(
-      "INSERT INTO email_outbox (purchase_id, encrypted_token) VALUES (?, ?) ON CONFLICT(purchase_id) DO NOTHING"
-    ).bind(purchase.id, encryptedToken).run();
-    purchaseIdToEnqueue = purchase.id;
-  } else if (!purchase) {
-    const existing = await env.DB.prepare(
-      "SELECT p.id, p.status FROM purchases p WHERE p.session_id = ?"
-    ).bind(sessionId).first<{ id: string; status: string }>();
-    if (existing?.status === "paid") purchaseIdToEnqueue = existing.id;
+  const existing = await env.DB.prepare(
+    `SELECT p.id, p.status, o.purchase_id AS outbox_id, o.sent_at
+     FROM purchases p
+     LEFT JOIN email_outbox o ON o.purchase_id = p.id
+     WHERE p.session_id = ?`
+  ).bind(sessionId).first<{ id: string; status: string; outbox_id: string | null; sent_at: number | null }>();
+  if (existing?.status === "paid" && !existing.outbox_id) {
+    throw new Error("Paid purchase is missing its recovery email outbox record");
   }
-
-  const eventClaim = await env.DB.prepare(
-    "INSERT OR IGNORE INTO stripe_events (event_id, created_at) VALUES (?, ?) RETURNING event_id"
-  ).bind(eventId, timestamp).first<{ event_id: string }>();
-  if (!eventClaim) return;
-
-  if (purchaseIdToEnqueue) {
+  if (existing?.status === "paid" && existing.outbox_id && existing.sent_at === null) {
     try {
-      await env.EMAIL_QUEUE.send({ purchaseId: purchaseIdToEnqueue });
+      await env.EMAIL_QUEUE.send({ purchaseId: existing.id });
     } catch (error) {
-      await env.DB.prepare("DELETE FROM stripe_events WHERE event_id = ?").bind(eventId).run();
       throw error;
     }
   }
@@ -192,7 +185,40 @@ async function revoke(paymentIntentId: string, eventId: string, env: WorkerEnv):
   const timestamp = now();
   await env.DB.batch([
     env.DB.prepare("INSERT OR IGNORE INTO revoked_payments (payment_intent_id, revoked_at) VALUES (?, ?)").bind(paymentIntentId, timestamp),
-    env.DB.prepare("UPDATE purchases SET status = 'revoked', revoked_at = COALESCE(revoked_at, ?) WHERE payment_intent_id = ?").bind(timestamp, paymentIntentId),
+    env.DB.prepare("UPDATE purchases SET status = 'revoked', revoked_at = COALESCE(revoked_at, ?), updated_at = ? WHERE payment_intent_id = ?").bind(timestamp, timestamp, paymentIntentId),
+    env.DB.prepare("UPDATE checkout_intents SET status = 'revoked' WHERE session_id IN (SELECT session_id FROM purchases WHERE payment_intent_id = ?)").bind(paymentIntentId),
+    env.DB.prepare("INSERT OR IGNORE INTO stripe_events (event_id, created_at) VALUES (?, ?)").bind(eventId, timestamp)
+  ]);
+}
+
+async function refund(paymentIntentId: string, charge: Stripe.Charge, eventId: string, env: WorkerEnv): Promise<void> {
+  const timestamp = now();
+  const amount = charge.amount;
+  const refunded = charge.amount_refunded;
+  const fullRefund = charge.refunded === true || (typeof amount === "number" && typeof refunded === "number" && refunded >= amount && amount > 0);
+  if (fullRefund) {
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO revoked_payments (payment_intent_id, revoked_at) VALUES (?, ?)").bind(paymentIntentId, timestamp),
+      env.DB.prepare(
+        "UPDATE purchases SET status = 'revoked', revoked_at = COALESCE(revoked_at, ?), refunded_at = COALESCE(refunded_at, ?), updated_at = ? WHERE payment_intent_id = ?"
+      ).bind(timestamp, timestamp, timestamp, paymentIntentId),
+      env.DB.prepare("UPDATE checkout_intents SET status = 'revoked' WHERE session_id IN (SELECT session_id FROM purchases WHERE payment_intent_id = ?)").bind(paymentIntentId),
+      env.DB.prepare("INSERT OR IGNORE INTO stripe_events (event_id, created_at) VALUES (?, ?)").bind(eventId, timestamp)
+    ]);
+    return;
+  }
+  await env.DB.batch([
+    env.DB.prepare("UPDATE purchases SET refunded_at = COALESCE(refunded_at, ?), updated_at = ? WHERE payment_intent_id = ?").bind(timestamp, timestamp, paymentIntentId),
+    env.DB.prepare("INSERT OR IGNORE INTO refunded_payments (payment_intent_id, refunded_at) VALUES (?, ?)").bind(paymentIntentId, timestamp),
+    env.DB.prepare("INSERT OR IGNORE INTO stripe_events (event_id, created_at) VALUES (?, ?)").bind(eventId, timestamp)
+  ]);
+}
+
+async function dispute(paymentIntentId: string, eventId: string, env: WorkerEnv): Promise<void> {
+  const timestamp = now();
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR IGNORE INTO revoked_payments (payment_intent_id, revoked_at) VALUES (?, ?)").bind(paymentIntentId, timestamp),
+    env.DB.prepare("UPDATE purchases SET status = 'revoked', revoked_at = COALESCE(revoked_at, ?), updated_at = ? WHERE payment_intent_id = ?").bind(timestamp, timestamp, paymentIntentId),
     env.DB.prepare("UPDATE checkout_intents SET status = 'revoked' WHERE session_id IN (SELECT session_id FROM purchases WHERE payment_intent_id = ?)").bind(paymentIntentId),
     env.DB.prepare("INSERT OR IGNORE INTO stripe_events (event_id, created_at) VALUES (?, ?)").bind(eventId, timestamp)
   ]);
@@ -227,16 +253,14 @@ async function webhook(request: Request, env: WorkerEnv): Promise<Response> {
     case "charge.refunded": {
       const charge = event.data.object;
       const paymentIntentId = objectId(charge.payment_intent);
-      if (charge.refunded) {
-        if (!paymentIntentId) throw new Error("Refunded charge has no payment intent");
-        await revoke(paymentIntentId, event.id, env);
-      }
+      if (!paymentIntentId) throw new Error("Refunded charge has no payment intent");
+      await refund(paymentIntentId, charge, event.id, env);
       break;
     }
     case "charge.dispute.created": {
       const paymentIntentId = objectId(event.data.object.payment_intent);
       if (!paymentIntentId) throw new Error("Dispute has no payment intent");
-      await revoke(paymentIntentId, event.id, env);
+      await dispute(paymentIntentId, event.id, env);
       break;
     }
   }
@@ -306,6 +330,12 @@ async function sendRecoveryEmail(purchaseId: string, env: WorkerEnv): Promise<vo
   if (!claimed) {
     const pending = await env.DB.prepare("SELECT sent_at FROM email_outbox WHERE purchase_id = ?").bind(purchaseId).first<{ sent_at: number | null }>();
     if (pending && pending.sent_at === null) throw new Error("Email delivery is already being attempted");
+    if (pending) return;
+    const purchaseState = await env.DB.prepare(
+      "SELECT status FROM purchases WHERE id = ?"
+    ).bind(purchaseId).first<{ status: string }>();
+    if (!purchaseState) throw new Error("Email purchase not found");
+    if (purchaseState.status === "paid") throw new Error("Paid purchase is missing its recovery email outbox record");
     return;
   }
   try {

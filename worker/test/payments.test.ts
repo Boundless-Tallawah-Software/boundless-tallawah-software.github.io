@@ -181,6 +181,46 @@ describe("paid documents", () => {
     expect((await call("/api/purchase-status", { sessionId, token })).status).toBe(200);
   });
 
+  it("rolls back fulfillment when the recovery outbox insert fails", async () => {
+    const token = await startCheckout();
+    await env.DB.prepare(
+      "CREATE TRIGGER fail_email_outbox BEFORE INSERT ON email_outbox BEGIN SELECT RAISE(FAIL, 'outbox failure'); END;"
+    ).run();
+    expect((await sendEvent("checkout.session.completed", { id: sessionId })).status).toBe(500);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM purchases").first()).count).toBe(0);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM email_outbox").first()).count).toBe(0);
+    expect(queue).not.toHaveBeenCalled();
+
+    await env.DB.prepare("DROP TRIGGER fail_email_outbox").run();
+    expect((await sendEvent("checkout.session.completed", { id: sessionId }, "evt_retry")).status).toBe(200);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM purchases").first()).count).toBe(1);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM email_outbox").first()).count).toBe(1);
+
+    const purchaseId = queue.mock.calls[0][0].purchaseId;
+    await worker.queue({
+      messages: [{ body: { purchaseId }, ack: vi.fn(), retry: vi.fn() }]
+    }, testEnv());
+    expect(email).toHaveBeenCalledOnce();
+  });
+
+  it("preserves the recovery token across queue retries", async () => {
+    await startCheckout();
+    queue.mockRejectedValueOnce(new Error("queue down"));
+    expect((await sendEvent("checkout.session.completed", { id: sessionId }, "evt_queue")).status).toBe(500);
+    const before = await env.DB.prepare(
+      "SELECT p.recovery_token_hash, o.encrypted_token FROM purchases p JOIN email_outbox o ON o.purchase_id = p.id"
+    ).first<{ recovery_token_hash: string; encrypted_token: string }>();
+    expect(before).toBeTruthy();
+    expect(before.encrypted_token).toBeTruthy();
+
+    expect((await sendEvent("checkout.session.completed", { id: sessionId }, "evt_queue_retry")).status).toBe(200);
+    const after = await env.DB.prepare(
+      "SELECT p.recovery_token_hash, o.encrypted_token FROM purchases p JOIN email_outbox o ON o.purchase_id = p.id"
+    ).first<{ recovery_token_hash: string; encrypted_token: string }>();
+    expect(after.recovery_token_hash).toBe(before.recovery_token_hash);
+    expect(after.encrypted_token).toBe(before.encrypted_token);
+  });
+
   it("retries failed email delivery without losing the recovery token", async () => {
     await startCheckout();
     expect((await sendEvent("checkout.session.completed", { id: sessionId })).status).toBe(200);
@@ -193,6 +233,74 @@ describe("paid documents", () => {
     await worker.queue({ messages: [message] }, testEnv());
     expect(message.ack).toHaveBeenCalledOnce();
     expect(email).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports a paid purchase with a missing recovery outbox instead of acknowledging it", async () => {
+    await startCheckout();
+    expect((await sendEvent("checkout.session.completed", { id: sessionId })).status).toBe(200);
+    const purchaseId = queue.mock.calls[0][0].purchaseId;
+    await env.DB.prepare("DELETE FROM email_outbox WHERE purchase_id = ?").bind(purchaseId).run();
+    const message = { body: { purchaseId }, ack: vi.fn(), retry: vi.fn() };
+    await worker.queue({ messages: [message] }, testEnv());
+    expect(message.retry).toHaveBeenCalledOnce();
+    expect(message.ack).not.toHaveBeenCalled();
+  });
+
+  it("records full refunds, partial refunds, disputes and duplicate refund events", async () => {
+    const token = await startCheckout();
+    expect((await sendEvent("checkout.session.completed", { id: sessionId })).status).toBe(200);
+    const purchaseId = queue.mock.calls[0][0].purchaseId;
+
+    expect((await sendEvent("charge.refunded", {
+      refunded: false,
+      amount: 1999,
+      amount_refunded: 500,
+      payment_intent: "pi_123"
+    }, "evt_partial")).status).toBe(200);
+    let purchase = await env.DB.prepare(
+      "SELECT status, refunded_at, updated_at, revoked_at FROM purchases WHERE id = ?"
+    ).bind(purchaseId).first<{ status: string; refunded_at: number | null; updated_at: number | null; revoked_at: number | null }>();
+    expect(purchase.status).toBe("paid");
+    expect(purchase.refunded_at).toBeTruthy();
+    expect(purchase.updated_at).toBeTruthy();
+    expect(purchase.revoked_at).toBeNull();
+    expect((await call("/api/purchase-status", { sessionId, token })).status).toBe(200);
+
+    expect((await sendEvent("charge.refunded", {
+      refunded: true,
+      amount: 1999,
+      amount_refunded: 1999,
+      payment_intent: "pi_123"
+    }, "evt_full")).status).toBe(200);
+    expect((await sendEvent("charge.refunded", {
+      refunded: true,
+      amount: 1999,
+      amount_refunded: 1999,
+      payment_intent: "pi_123"
+    }, "evt_full_duplicate")).status).toBe(200);
+    purchase = await env.DB.prepare(
+      "SELECT status, refunded_at, updated_at, revoked_at FROM purchases WHERE id = ?"
+    ).bind(purchaseId).first();
+    expect(purchase.status).toBe("revoked");
+    expect(purchase.refunded_at).toBeTruthy();
+    expect(purchase.revoked_at).toBeTruthy();
+    expect(await (await call("/api/purchase-status", { sessionId, token })).json()).toEqual({ status: "revoked" });
+  });
+
+  it("revokes on disputes without setting refunded_at", async () => {
+    const token = await startCheckout();
+    expect((await sendEvent("checkout.session.completed", { id: sessionId })).status).toBe(200);
+    expect((await sendEvent("charge.dispute.created", {
+      payment_intent: "pi_123"
+    }, "evt_dispute")).status).toBe(200);
+    const purchase = await env.DB.prepare(
+      "SELECT status, refunded_at, updated_at, revoked_at FROM purchases"
+    ).first<{ status: string; refunded_at: number | null; updated_at: number | null; revoked_at: number | null }>();
+    expect(purchase.status).toBe("revoked");
+    expect(purchase.refunded_at).toBeNull();
+    expect(purchase.updated_at).toBeTruthy();
+    expect(purchase.revoked_at).toBeTruthy();
+    expect(await (await call("/api/purchase-status", { sessionId, token })).json()).toEqual({ status: "revoked" });
   });
 
   it("fulfills simultaneous duplicate events only once", async () => {

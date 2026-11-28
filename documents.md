@@ -26,5 +26,6 @@ subtitle: Brochures, product information, and other resources from Boundless Tal
     </article>
   {% endfor %}
 </div>
+<p class="mt-8 text-on-surface-variant">Prices are displayed in USD. Stripe Checkout displays the authoritative charge before payment; optional MSRP values are display-only and do not change the charge. Read the <a class="font-medium text-primary underline" href="{{ '/purchase-policies/' | relative_url }}">purchase policies</a> for delivery, tax, refund, dispute, and support terms.</p>
 <noscript><p class="mt-6">JavaScript is required to purchase paid documents.</p></noscript>
 <script defer src="{{ '/assets/js/payments.js' | relative_url }}" data-api-base="{{ site.payments_api_url | default: '' | escape }}"></script>
