@@ -12,5 +12,8 @@ url: "https://boundless-tallawah.com"
 plugins:
   - jekyll-feed
 
+exclude:
+  - worker
+
 # Digital Atelier Design System
 show_excerpts: true

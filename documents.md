@@ -9,12 +9,22 @@ subtitle: Brochures, product information, and other resources from Boundless Tal
   {% for document in site.data.documents %}
     <article class="rounded-xl border border-surface-container-high bg-white p-8 editorial-shadow">
       <span class="material-symbols-outlined text-brand-green" aria-hidden="true">description</span>
-      <h2 class="mt-4 text-2xl font-bold text-primary">{{ document.title }}</h2>
-      <p class="mt-3 text-on-surface-variant">{{ document.description }}</p>
+      <h2 class="mt-4 text-2xl font-bold text-primary">{{ document.title | escape }}</h2>
+      <p class="mt-3 text-on-surface-variant">{{ document.description | escape }}</p>
+      {% if document.payment_required %}
+        <p class="mt-3 font-medium text-primary">Paid document{% if document.msrp %} &middot; MSRP ${{ document.msrp | escape }}{% endif %}</p>
+      {% endif %}
       <div class="mt-6 flex flex-wrap gap-4">
+        {% if document.payment_required %}
+        <button class="rounded bg-primary px-5 py-2.5 font-medium text-white transition-colors hover:bg-primary-container disabled:opacity-60" type="button" data-buy-document="{{ document.id | escape }}">Buy with Stripe</button>
+        {% else %}
         <a class="rounded bg-primary px-5 py-2.5 font-medium text-white transition-colors hover:bg-primary-container" href="{{ document.file | relative_url }}" target="_blank" rel="noopener noreferrer">View brochure</a>
         <a class="rounded border border-primary px-5 py-2.5 font-medium text-primary transition-colors hover:bg-surface-container" href="{{ document.file | relative_url }}" download>Download</a>
+        {% endif %}
       </div>
+      {% if document.payment_required %}<p class="mt-3 text-on-surface-variant" data-payment-error role="status"></p>{% endif %}
     </article>
   {% endfor %}
 </div>
+<noscript><p class="mt-6">JavaScript is required to purchase paid documents.</p></noscript>
+<script defer src="{{ '/assets/js/payments.js' | relative_url }}" data-api-base="{{ site.payments_api_url | default: '' | escape }}"></script>

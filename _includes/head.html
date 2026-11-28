@@ -1,6 +1,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  {% if page.payment_link %}
+  <meta name="referrer" content="no-referrer">
+  <script>
+    (function () {
+      var token = window.location.hash.slice(1);
+      var key = "document-access:" + window.location.pathname + window.location.search;
+      try {
+        if (token) sessionStorage.setItem(key, token);
+        else token = sessionStorage.getItem(key) || "";
+      } catch (error) {
+        console.warn("Browser storage is unavailable; keep the original link for later.");
+      }
+      window.documentAccessToken = token;
+      if (window.location.hash) history.replaceState(null, "", window.location.pathname + window.location.search);
+    }());
+  </script>
+  {% endif %}
   <title>{% if page.title %}{{ page.title | escape }} | {% endif %}{{ site.title | escape }}</title>
   <meta name="description" content="{{ page.excerpt | default: site.description | strip_html | normalize_whitespace | truncate: 160 | escape }}">
   <link rel="icon" type="image/png" href="{{ '/assets/images/boundless-tallawah-logo.png' | relative_url }}">

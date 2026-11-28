@@ -1,0 +1,228 @@
+import { env } from "cloudflare:workers";
+import { applyD1Migrations, reset } from "cloudflare:test";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { hash, randomToken, signDownload } from "../src/security";
+
+vi.mock("../src/catalog.generated.json", () => ({
+  default: {
+    guide: { title: "Test Guide", priceId: "price_test123", objectKey: "private/guide.pdf" }
+  }
+}));
+
+import worker from "../src/index";
+
+const webhookSecret = "whsec_test_secret";
+const secret = "a".repeat(48);
+const sessionId = "cs_test_abc123";
+let session: Record<string, unknown>;
+let successUrl: string;
+let queue: ReturnType<typeof vi.fn>;
+let email: ReturnType<typeof vi.fn>;
+let price: Record<string, unknown>;
+
+const testEnv = () => ({
+  ...env,
+  STRIPE_SECRET_KEY: "sk_test_example",
+  STRIPE_WEBHOOK_SECRET: webhookSecret,
+  TOKEN_ENCRYPTION_KEY: secret,
+  DOWNLOAD_SIGNING_KEY: secret,
+  EMAIL_QUEUE: { send: queue },
+  EMAIL: { send: email }
+});
+
+function post(path: string, body: object): Request {
+  return new Request(`https://boundless-tallawah.com${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: "https://boundless-tallawah.com" },
+    body: JSON.stringify(body)
+  });
+}
+
+async function call(path: string, body: object): Promise<Response> {
+  return worker.fetch(post(path, body), testEnv());
+}
+
+async function sendEvent(type: string, object: object, eventId = "evt_123"): Promise<Response> {
+  const body = JSON.stringify({ id: eventId, type, data: { object } });
+  const timestamp = Math.floor(Date.now() / 1000);
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(webhookSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${timestamp}.${body}`));
+  const hex = [...new Uint8Array(signature)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return worker.fetch(new Request("https://boundless-tallawah.com/api/stripe/webhook", {
+    method: "POST",
+    headers: { "Stripe-Signature": `t=${timestamp},v1=${hex}` },
+    body
+  }), testEnv());
+}
+
+async function startCheckout(): Promise<string> {
+  const response = await call("/api/checkout", { documentId: "guide", price: 1 });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ checkoutUrl: "https://checkout.stripe.com/test" });
+  return new URL(successUrl).hash.slice(1);
+}
+
+beforeEach(async () => {
+  await reset();
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+  queue = vi.fn().mockResolvedValue({});
+  email = vi.fn().mockResolvedValue({ messageId: "message" });
+  price = { id: "price_test123", active: true, currency: "usd", type: "one_time", unit_amount: 1999 };
+  successUrl = "";
+  session = {
+    id: sessionId,
+    object: "checkout.session",
+    payment_status: "paid",
+    mode: "payment",
+    currency: "usd",
+    client_reference_id: "guide",
+    metadata: { document_id: "guide" },
+    line_items: { object: "list", data: [{ price: { id: "price_test123" }, quantity: 1 }] },
+    payment_intent: "pi_123",
+    customer_details: { email: "customer@example.com" },
+    amount_total: 1999
+  };
+  vi.stubGlobal("fetch", vi.fn(async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname === "/v1/prices/price_test123") {
+      return Response.json(price);
+    }
+    if (url.pathname === "/v1/checkout/sessions" && init.method === "POST") {
+      const params = new URLSearchParams(init.body);
+      expect(params.get("line_items[0][price]")).toBe("price_test123");
+      expect(params.get("line_items[0][quantity]")).toBe("1");
+      successUrl = params.get("success_url");
+      return Response.json({ id: sessionId, url: "https://checkout.stripe.com/test" });
+    }
+    if (url.pathname === `/v1/checkout/sessions/${sessionId}`) return Response.json(session);
+    throw new Error(`Unexpected Stripe request: ${url.pathname}`);
+  }));
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("paid documents", () => {
+  it("only creates sessions for configured documents with a server-controlled USD price", async () => {
+    expect((await call("/api/checkout", { documentId: "free-document" })).status).toBe(400);
+    await startCheckout();
+    expect(successUrl).toContain("session_id={CHECKOUT_SESSION_ID}#");
+  });
+
+  it("does not create Checkout Sessions for non-USD or inactive prices", async () => {
+    price.currency = "eur";
+    expect((await call("/api/checkout", { documentId: "guide" })).status).toBe(500);
+    price.currency = "usd";
+    price.active = false;
+    expect((await call("/api/checkout", { documentId: "guide" })).status).toBe(500);
+    expect(successUrl).toBe("");
+  });
+
+  it("rejects forged webhooks and does not fulfill unpaid asynchronous payments", async () => {
+    const token = await startCheckout();
+    const invalid = await worker.fetch(new Request("https://boundless-tallawah.com/api/stripe/webhook", {
+      method: "POST", headers: { "Stripe-Signature": "bad" }, body: "{}"
+    }), testEnv());
+    expect(invalid.status).toBe(400);
+    session.payment_status = "unpaid";
+    expect((await sendEvent("checkout.session.completed", { id: sessionId })).status).toBe(200);
+    expect(await (await call("/api/purchase-status", { sessionId, token })).json()).toEqual({ status: "pending" });
+    expect(queue).not.toHaveBeenCalled();
+    expect((await sendEvent("checkout.session.async_payment_failed", { id: sessionId }, "evt_failed")).status).toBe(200);
+    expect(await (await call("/api/purchase-status", { sessionId, token })).json()).toEqual({ status: "failed" });
+  });
+
+  it("does not grant access if the paid session line item differs from the intended price", async () => {
+    const token = await startCheckout();
+    session.line_items = { object: "list", data: [{ price: { id: "price_wrong" }, quantity: 1 }] };
+    expect((await sendEvent("checkout.session.completed", { id: sessionId })).status).toBe(500);
+    expect(await (await call("/api/purchase-status", { sessionId, token })).json()).toEqual({ status: "pending" });
+    expect(queue).not.toHaveBeenCalled();
+  });
+
+  it("fulfills idempotently, sends recovery email, streams the file and revokes refunded access", async () => {
+    const successToken = await startCheckout();
+    await env.DOCUMENTS.put("private/guide.pdf", "PDF content");
+    const event = { id: sessionId };
+    expect((await sendEvent("checkout.session.completed", event)).status).toBe(200);
+    expect((await sendEvent("checkout.session.completed", event)).status).toBe(200);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM purchases").first()).count).toBe(1);
+    expect((await call("/api/purchase-status", { sessionId, token: randomToken() })).status).toBe(403);
+    const status = await (await call("/api/purchase-status", { sessionId, token: successToken })).json();
+    expect(status.status).toBe("paid");
+    const file = await worker.fetch(new Request(status.downloadUrl), testEnv());
+    expect(file.status).toBe(200);
+    expect(file.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await file.text()).toBe("PDF content");
+
+    const purchaseId = queue.mock.calls[0][0].purchaseId;
+    const message = { body: { purchaseId }, ack: vi.fn(), retry: vi.fn() };
+    await worker.queue({ messages: [message] }, testEnv());
+    expect(message.ack).toHaveBeenCalledOnce();
+    expect(email).toHaveBeenCalledOnce();
+    const recoveryToken = new URL(email.mock.calls[0][0].text.match(/https:\/\/\S+/)[0]).hash.slice(1);
+    const saved = await env.DB.prepare("SELECT recovery_token_hash FROM purchases WHERE id = ?").bind(purchaseId).first();
+    expect(saved.recovery_token_hash).toBe(await hash(recoveryToken));
+    expect((await env.DB.prepare("SELECT encrypted_token FROM email_outbox WHERE purchase_id = ?").bind(purchaseId).first()).encrypted_token).toBeNull();
+    expect((await call("/api/recovery", { token: recoveryToken })).status).toBe(200);
+    await worker.queue({ messages: [message] }, testEnv());
+    expect(email).toHaveBeenCalledOnce();
+
+    expect((await sendEvent("charge.refunded", { refunded: true, payment_intent: "pi_123" }, "evt_refund")).status).toBe(200);
+    expect((await call("/api/recovery", { token: recoveryToken })).status).toBe(403);
+    expect((await worker.fetch(new Request(status.downloadUrl), testEnv())).status).toBe(403);
+  });
+
+  it("retries enqueue failures without creating another purchase", async () => {
+    const token = await startCheckout();
+    queue.mockRejectedValueOnce(new Error("queue down"));
+    expect((await sendEvent("checkout.session.completed", { id: sessionId })).status).toBe(500);
+    expect((await sendEvent("checkout.session.completed", { id: sessionId })).status).toBe(200);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM purchases").first()).count).toBe(1);
+    expect((await call("/api/purchase-status", { sessionId, token })).status).toBe(200);
+  });
+
+  it("retries failed email delivery without losing the recovery token", async () => {
+    await startCheckout();
+    expect((await sendEvent("checkout.session.completed", { id: sessionId })).status).toBe(200);
+    const purchaseId = queue.mock.calls[0][0].purchaseId;
+    const message = { body: { purchaseId }, ack: vi.fn(), retry: vi.fn() };
+    email.mockRejectedValueOnce(new Error("email unavailable"));
+    await worker.queue({ messages: [message] }, testEnv());
+    expect(message.retry).toHaveBeenCalledOnce();
+    expect((await env.DB.prepare("SELECT encrypted_token FROM email_outbox WHERE purchase_id = ?").bind(purchaseId).first()).encrypted_token).toBeTruthy();
+    await worker.queue({ messages: [message] }, testEnv());
+    expect(message.ack).toHaveBeenCalledOnce();
+    expect(email).toHaveBeenCalledTimes(2);
+  });
+
+  it("fulfills simultaneous duplicate events only once", async () => {
+    await startCheckout();
+    const results = await Promise.all([
+      sendEvent("checkout.session.completed", { id: sessionId }, "evt_one"),
+      sendEvent("checkout.session.async_payment_succeeded", { id: sessionId }, "evt_two")
+    ]);
+    expect(results.map((result) => result.status)).toEqual([200, 200]);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM purchases").first()).count).toBe(1);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM email_outbox").first()).count).toBe(1);
+  });
+
+  it("does not grant access when a refund arrives before fulfillment", async () => {
+    const token = await startCheckout();
+    expect((await sendEvent("charge.refunded", { refunded: true, payment_intent: null }, "evt_incomplete")).status).toBe(500);
+    expect((await sendEvent("charge.refunded", { refunded: true, payment_intent: "pi_123" }, "evt_refund")).status).toBe(200);
+    expect((await sendEvent("checkout.session.async_payment_succeeded", { id: sessionId }, "evt_paid")).status).toBe(200);
+    expect(await (await call("/api/purchase-status", { sessionId, token })).json()).toEqual({ status: "revoked" });
+    expect(queue).not.toHaveBeenCalled();
+  });
+
+  it("rejects altered, expired or unowned download tokens", async () => {
+    const token = await signDownload(crypto.randomUUID(), secret);
+    const tampered = `${token.slice(0, -1)}${token.endsWith("A") ? "B" : "A"}`;
+    expect((await worker.fetch(new Request(`https://boundless-tallawah.com/api/download?token=${tampered}`), testEnv())).status).toBe(403);
+    expect((await worker.fetch(new Request(`https://boundless-tallawah.com/api/download?token=${token}`), testEnv())).status).toBe(403);
+    vi.useFakeTimers();
+    vi.advanceTimersByTime(601_000);
+    expect((await worker.fetch(new Request(`https://boundless-tallawah.com/api/download?token=${token}`), testEnv())).status).toBe(403);
+    vi.useRealTimers();
+  });
+});

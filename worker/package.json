@@ -1,0 +1,28 @@
+{
+  "name": "paid-documents-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "catalog": "node scripts/generate-catalog.mjs",
+    "types": "wrangler types",
+    "pretypecheck": "npm run catalog",
+    "typecheck": "tsc --noEmit",
+    "pretest": "npm run catalog",
+    "test": "node --test test/catalog.test.mjs test/frontend.test.mjs && vitest run",
+    "dev": "CATALOG_MODE=test wrangler dev",
+    "deploy:production": "CATALOG_MODE=live wrangler deploy --env=\"\"",
+    "deploy:staging": "CATALOG_MODE=test wrangler deploy --env staging",
+    "dry-run": "CATALOG_MODE=live wrangler deploy --dry-run --env=\"\"",
+    "dry-run:staging": "CATALOG_MODE=test wrangler deploy --dry-run --env staging"
+  },
+  "dependencies": {
+    "stripe": "^23.2.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.169.0"
+  }
+}
