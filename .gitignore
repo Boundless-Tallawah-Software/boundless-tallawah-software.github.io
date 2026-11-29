@@ -6,3 +6,7 @@ _site/
 .bundle/
 vendor/
 .ruby-version
+.DS_Store
+node_modules/
+worker/node_modules/
+catalog.generated.json
