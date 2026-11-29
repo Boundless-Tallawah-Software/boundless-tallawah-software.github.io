@@ -9,9 +9,10 @@
         </div>
       </a>
 
-      <div class="hidden md:flex items-center space-x-8">
+      <div class="hidden xl:flex items-center space-x-8">
         <a class="{% if page.url == '/' %}text-brand-green font-semibold border-b-2 border-brand-green{% else %}text-on-surface-variant hover:text-brand-green{% endif %} font-headline italic text-lg transition-all duration-300" href="{{ '/' | relative_url }}#solutions">Solutions</a>
         <a class="text-on-surface-variant hover:text-brand-green font-headline italic text-lg transition-colors hidden" href="{{ '/' | relative_url }}#services">Services</a>
+        <a class="{% if page.url == '/offer/' %}text-brand-green font-semibold border-b-2 border-brand-green{% else %}text-on-surface-variant hover:text-brand-green{% endif %} font-headline italic text-lg transition-all duration-300" href="{{ '/offer/' | relative_url }}">Offer</a>
         <a class="{% if page.url == '/about/' %}text-brand-green font-semibold border-b-2 border-brand-green{% else %}text-on-surface-variant hover:text-brand-green{% endif %} font-headline italic text-lg transition-all duration-300" href="{{ '/about/' | relative_url }}">About</a>
         <a class="{% if page.url == '/profile/' %}text-brand-green font-semibold border-b-2 border-brand-green{% else %}text-on-surface-variant hover:text-brand-green{% endif %} font-headline italic text-lg transition-all duration-300" href="{{ '/profile/' | relative_url }}">Profile</a>
         <a class="text-on-surface-variant hover:text-brand-green font-headline italic text-lg transition-colors" href="https://alldem.app/" target="_blank" rel="noopener noreferrer">Portfolio</a>
@@ -27,9 +28,10 @@
       </div>
     </div>
 
-    <div class="mt-2 flex items-center gap-2 md:hidden" data-mobile-navigation>
+    <div class="mt-2 flex items-center gap-2 xl:hidden" data-mobile-navigation>
       <div class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" data-mobile-nav-list>
         <a data-mobile-nav-link class="{% if page.url == '/' %}text-brand-green font-semibold border-b-2 border-brand-green{% else %}text-on-surface-variant hover:text-brand-green{% endif %} shrink-0 whitespace-nowrap rounded px-3 py-2 font-headline italic text-base transition-colors" href="{{ '/' | relative_url }}#solutions">Solutions</a>
+        <a data-mobile-nav-link class="{% if page.url == '/offer/' %}text-brand-green font-semibold border-b-2 border-brand-green{% else %}text-on-surface-variant hover:text-brand-green{% endif %} shrink-0 whitespace-nowrap rounded px-3 py-2 font-headline italic text-base transition-colors" href="{{ '/offer/' | relative_url }}">Offer</a>
         <a data-mobile-nav-link class="{% if page.url == '/about/' %}text-brand-green font-semibold border-b-2 border-brand-green{% else %}text-on-surface-variant hover:text-brand-green{% endif %} shrink-0 whitespace-nowrap rounded px-3 py-2 font-headline italic text-base transition-colors" href="{{ '/about/' | relative_url }}">About</a>
         <a data-mobile-nav-link class="{% if page.url == '/profile/' %}text-brand-green font-semibold border-b-2 border-brand-green{% else %}text-on-surface-variant hover:text-brand-green{% endif %} shrink-0 whitespace-nowrap rounded px-3 py-2 font-headline italic text-base transition-colors" href="{{ '/profile/' | relative_url }}">Profile</a>
         <a data-mobile-nav-link class="text-on-surface-variant hover:text-brand-green shrink-0 whitespace-nowrap rounded px-3 py-2 font-headline italic text-base transition-colors" href="https://alldem.app/" target="_blank" rel="noopener noreferrer">Portfolio</a>

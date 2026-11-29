@@ -94,6 +94,12 @@ Place each public PDF in `assets/documents/`, then add its title, description, a
 
 The homepage service cards display their shared content in one expandable panel. Without JavaScript, the cards link directly to the individual service pages.
 
+## Offer
+
+### Offer code
+
+The offer page's floating contact button sends the `offer_code` in `offer.md` to the prospect form as the `offer` URL parameter. Replace `TO_BE_DETERMINED` with the actual code when it is available.
+
 ## Local development
 
 ```bash
