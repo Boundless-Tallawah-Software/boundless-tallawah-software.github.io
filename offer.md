@@ -3,7 +3,7 @@ layout: page
 title: 3-Month Department Workflow & Software Checkup
 permalink: /offer/
 subtitle: Get clarity on your current tools and daily workflows before spending on new software or custom builds.
-offer_code: TO_BE_DETERMINED
+offer_code: caribbean-2026Q4-2027Q1-US4000
 ---
 
 <p class="mb-8 text-lg leading-relaxed">Over 3 months, Boundless Tallawah Software works remotely with one department in your business, such as HR, Accounting, Sales, or Operations, to review your existing software, spreadsheets, and processes. You'll receive a written audit report with a suggested integration roadmap to connect your systems and plan future growth.</p>
