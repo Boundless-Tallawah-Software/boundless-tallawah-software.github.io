@@ -26,9 +26,14 @@ description: A profile page showcasing Nkosi Dilworth’s 22+ years of software 
         <p class="text-xs font-bold tracking-[0.2em] uppercase text-brand-green mb-3">Owner & Principal</p>
         <p class="text-3xl md:text-4xl font-bold text-brand-gold mb-8">Boundless Tallawah Software</p>
         <p class="text-base md:text-lg text-white/70 mb-10">Also Partner at Blue Horizons Partners</p>
-        <a href="{{ site.data.profile.linkedin_url }}" class="inline-flex items-center gap-2 text-sm text-white/60 hover:text-brand-gold transition-colors" target="_blank" rel="noopener noreferrer">
-          View on LinkedIn <span class="material-symbols-outlined text-base">arrow_outward</span>
-        </a>
+        <div class="flex flex-wrap items-center gap-6">
+          <a href="{{ '/offer/' | relative_url }}" class="inline-flex items-center gap-2 rounded bg-brand-gold px-6 py-3 font-semibold text-primary hover:bg-secondary-fixed transition-colors">
+            View offer to work with me <span class="material-symbols-outlined text-base" aria-hidden="true">arrow_forward</span>
+          </a>
+          <a href="{{ site.data.profile.linkedin_url }}" class="inline-flex items-center gap-2 text-sm text-white/60 hover:text-brand-gold transition-colors" target="_blank" rel="noopener noreferrer">
+            View on LinkedIn <span class="material-symbols-outlined text-base">arrow_outward</span>
+          </a>
+        </div>
       </div>
       <div class="lg:col-span-5 relative">
         <div class="absolute -inset-3 bg-brand-gold/15 rounded-3xl blur-2xl"></div>
