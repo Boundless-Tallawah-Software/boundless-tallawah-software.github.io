@@ -6,7 +6,7 @@ subtitle: Get clarity on your current tools and daily workflows before spending 
 offer_code: caribbean-2026Q4-2027Q1-US4000
 ---
 
-<p class="mb-8 text-lg leading-relaxed">Over 3 months, Boundless Tallawah Software works remotely with one department in your business, such as HR, Accounting, Sales, or Operations, to review your existing software, spreadsheets, and processes. You'll receive a written audit report with a suggested integration roadmap to connect your systems and plan future growth.</p>
+<p class="mb-8 text-lg leading-relaxed">Over 3 months, Boundless Tallawah Software works remotely with one department in your business, such as HR, Accounting, Sales, or Operations, to review your existing software, spreadsheets, and processes. You will receive an audit report with a suggested integration roadmap to connect your systems and plan future growth.</p>
 
 <div class="grid gap-4 sm:grid-cols-2">
   <div class="rounded-xl bg-primary p-6 text-white">
