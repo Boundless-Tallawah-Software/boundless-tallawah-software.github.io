@@ -11,7 +11,7 @@ document.querySelectorAll('[data-mobile-navigation]').forEach((mobileNavigation)
   };
 
   const updateOverflow = () => {
-    if (window.matchMedia('(min-width: 768px)').matches) {
+    if (window.matchMedia('(min-width: 1280px)').matches) {
       closeOverflow();
       return;
     }
