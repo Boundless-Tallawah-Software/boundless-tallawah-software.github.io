@@ -12,7 +12,7 @@ offer_code: caribbean-2026Q4-2027Q1-US4000
   <div class="rounded-xl bg-primary p-6 text-white">
     <p class="text-sm font-semibold uppercase tracking-widest text-brand-gold">Investment</p>
     <p class="mt-2 text-3xl font-bold">US$4,000</p>
-    <p class="mt-2">Approx. EC$10,800 · 100% upfront in USD via Stripe</p>
+    <p class="mt-2">Approx. XCD$10,800 · 100% upfront in USD via Stripe</p>
   </div>
   <div class="rounded-xl border border-surface-container-high bg-white p-6 editorial-shadow">
     <p class="text-sm font-semibold uppercase tracking-widest text-brand-green">Availability</p>
@@ -35,7 +35,7 @@ offer_code: caribbean-2026Q4-2027Q1-US4000
   <li><strong>Screen-share discovery:</strong> Your team stays in control during live screen-shares, without disruptive logins. We are happy to sign your NDA before reviewing sensitive workflows.</li>
   <li><strong>What you receive:</strong> A written audit report covering your department's current tools and workflows, with a suggested integration roadmap and guidance for future expansion.</li>
   <li><strong>Remote-first delivery:</strong> Sessions and reviews take place remotely to avoid scheduling delays.</li>
-  <li><strong>Optional on-site days:</strong> US$800 per on-site work day (approx. EC$2,160) and US$400 per travel-only day (approx. EC$1,080, at 50% of the on-site rate). Flights or ferries, local ground transport, and lodging are agreed in advance and paid upfront before booking.</li>
+  <li><strong>Optional on-site days:</strong> US$800 per on-site work day (approx. XCD$2,160) and US$400 per travel-only day (approx. XCD$1,080, at 50% of the on-site rate). Flights or ferries, local ground transport, and lodging are agreed in advance and paid upfront before booking.</li>
   <li><strong>Offer window and start dates:</strong> Open through the first half of Q1 2027 (mid-February 2027), with 3-month start dates available up to March 31, 2027.</li>
 </ul>
 
