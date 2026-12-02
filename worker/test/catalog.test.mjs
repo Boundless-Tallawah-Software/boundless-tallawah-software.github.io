@@ -18,4 +18,12 @@ test("rejects public paid files, malformed MSRP, duplicate IDs and missing test 
   assert.throws(() => createCatalog([{ ...paid, msrp: 19.99 }], privateFiles, "live"), /msrp/);
   assert.throws(() => createCatalog([paid, paid], privateFiles, "live"), /duplicate/);
   assert.throws(() => createCatalog([paid], { guide: { object_key: "guide.pdf" } }, "test"), /test Stripe Price/);
+  assert.throws(() => createCatalog([{ ...paid, stripe_price_id: "not-a-price" }], privateFiles, "live"), /stripe_price_id/);
+});
+
+test("allows paid documents without a Stripe Price for shared payment-link fulfillment", () => {
+  const linkPaid = { id: "link-guide", title: "Link Guide", payment_required: true };
+  const expected = { title: "Link Guide", priceId: null, objectKey: "guide.pdf" };
+  assert.deepEqual(createCatalog([linkPaid], { "link-guide": { object_key: "guide.pdf" } }, "live"), { "link-guide": expected });
+  assert.deepEqual(createCatalog([linkPaid], { "link-guide": { object_key: "guide.pdf" } }, "test"), { "link-guide": expected });
 });

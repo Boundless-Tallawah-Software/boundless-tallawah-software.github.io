@@ -7,9 +7,10 @@ type WorkerEnv = Env & {
   STRIPE_WEBHOOK_SECRET: string;
   TOKEN_ENCRYPTION_KEY: string;
   DOWNLOAD_SIGNING_KEY: string;
+  PAYMENT_LINK_URL?: string;
 };
 
-type CatalogDocument = { title: string; priceId: string; objectKey: string };
+type CatalogDocument = { title: string; priceId: string | null; objectKey: string };
 const catalog: Record<string, CatalogDocument> = catalogData;
 type Intent = {
   session_id: string;
@@ -18,6 +19,7 @@ type Intent = {
   object_key: string;
   price_id: string;
   status: string;
+  success_expires_at: number;
 };
 type Purchase = { id: string; email: string; title: string; object_key: string; status: string };
 
@@ -93,11 +95,30 @@ function validToken(value: unknown): value is string {
 
 function now(): number { return Math.floor(Date.now() / 1000); }
 
+function paymentLinkUrl(env: WorkerEnv): string | null {
+  const value = env.PAYMENT_LINK_URL?.trim();
+  if (!value) return null;
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.hostname !== "buy.stripe.com" || url.pathname === "/") {
+    throw new Error("PAYMENT_LINK_URL must be a Stripe Payment Link on buy.stripe.com");
+  }
+  return value;
+}
+
 async function checkout(request: Request, env: WorkerEnv): Promise<Response> {
   const data = await readJson(request);
   const id = data.documentId;
   if (typeof id !== "string" || !Object.hasOwn(catalog, id)) throw new HttpError(400, "Unknown paid document");
   const document = catalog[id];
+  const link = paymentLinkUrl(env);
+  if (link) {
+    // Shared Payment Link mode: the link holds the authoritative price and the
+    // document is identified by client_reference_id in the completion webhook.
+    const url = new URL(link);
+    url.searchParams.set("client_reference_id", id);
+    return json({ checkoutUrl: url.href });
+  }
+  if (!document.priceId) throw new Error("Paid document has no Stripe Price and no Payment Link is configured");
   const stripe = stripeClient(env);
   const price = await stripe.prices.retrieve(document.priceId);
   if (!price.active || price.currency !== "usd" || price.type !== "one_time" || price.unit_amount === null || price.unit_amount <= 0) {
@@ -122,19 +143,45 @@ async function checkout(request: Request, env: WorkerEnv): Promise<Response> {
 }
 
 async function processPaidSession(sessionId: string, eventId: string, env: WorkerEnv): Promise<void> {
-  const intent = await env.DB.prepare("SELECT * FROM checkout_intents WHERE session_id = ?").bind(sessionId).first<Intent>();
-  if (!intent) throw new Error("Checkout intent not found; retry webhook");
   const session = await stripeClient(env).checkout.sessions.retrieve(sessionId, { expand: ["line_items"] });
   if (session.payment_status !== "paid") return;
+  const intent = await env.DB.prepare("SELECT * FROM checkout_intents WHERE session_id = ?").bind(sessionId).first<Intent>();
   const item = session.line_items?.data;
   const paymentIntent = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
   const email = session.customer_details?.email;
-  if (
-    session.mode !== "payment" || session.currency !== "usd" || session.client_reference_id !== intent.document_id ||
-    session.metadata?.document_id !== intent.document_id || !item || item.length !== 1 ||
-    item[0].price?.id !== intent.price_id || item[0].quantity !== 1 ||
-    !paymentIntent || !email || session.amount_total === null
-  ) throw new Error("Paid Stripe session does not match the checkout intent");
+  let title: string;
+  let objectKey: string;
+  if (intent && intent.success_expires_at !== 0) {
+    if (
+      session.mode !== "payment" || session.currency !== "usd" || session.client_reference_id !== intent.document_id ||
+      session.metadata?.document_id !== intent.document_id || !item || item.length !== 1 ||
+      item[0].price?.id !== intent.price_id || item[0].quantity !== 1 ||
+      !paymentIntent || !email || session.amount_total === null
+    ) throw new Error("Paid Stripe session does not match the checkout intent");
+    title = intent.title;
+    objectKey = intent.object_key;
+  } else {
+    // Payment Link session: Stripe created the Checkout Session from the shared
+    // Payment Link, so the document comes from client_reference_id.
+    // success_expires_at is 0 on intents materialized by an earlier attempt.
+    const documentId = typeof session.client_reference_id === "string" ? session.client_reference_id : "";
+    const document = Object.hasOwn(catalog, documentId) ? catalog[documentId] : undefined;
+    const itemPriceId = item?.length === 1 ? item[0].price?.id : undefined;
+    if (
+      session.mode !== "payment" || session.currency !== "usd" || !document ||
+      !item || item.length !== 1 || item[0].quantity !== 1 || typeof itemPriceId !== "string" ||
+      !paymentIntent || !email || session.amount_total === null
+    ) throw new Error("Paid Payment Link session does not match the paid document catalog");
+    title = document.title;
+    objectKey = document.objectKey;
+    if (!intent) {
+      // purchases reference checkout_intents, so materialize the intent row now;
+      // the empty token hash and zero expiry disable the success-token path.
+      await env.DB.prepare(
+        "INSERT INTO checkout_intents (session_id, document_id, title, object_key, price_id, success_token_hash, success_expires_at, status, created_at) VALUES (?, ?, ?, ?, ?, '', 0, 'pending', ?)"
+      ).bind(sessionId, documentId, document.title, document.objectKey, itemPriceId, now()).run();
+    }
+  }
 
   const purchaseId = crypto.randomUUID();
   const token = randomToken();
@@ -274,7 +321,22 @@ async function downloadUrl(purchaseId: string, env: WorkerEnv): Promise<string> 
 
 async function purchaseStatus(request: Request, env: WorkerEnv): Promise<Response> {
   const data = await readJson(request);
-  if (typeof data.sessionId !== "string" || !/^cs_(?:test|live)_[A-Za-z0-9]+$/.test(data.sessionId) || !validToken(data.token)) {
+  if (typeof data.sessionId !== "string" || !/^cs_(?:test|live)_[A-Za-z0-9]+$/.test(data.sessionId)) {
+    throw new HttpError(400, "Invalid purchase credentials");
+  }
+  if (data.token === undefined) {
+    // Payment Link sessions have no per-click success token; report status only
+    // and never return a download URL without the emailed recovery token.
+    const row = await env.DB.prepare(
+      `SELECT i.status, p.id AS purchase_id FROM checkout_intents i
+       LEFT JOIN purchases p ON p.session_id = i.session_id AND p.status = 'paid'
+       WHERE i.session_id = ?`
+    ).bind(data.sessionId).first<{ status: string; purchase_id: string | null }>();
+    if (!row) return json({ status: "pending" });
+    if (row.purchase_id) return json({ status: "paid" });
+    return json({ status: row.status });
+  }
+  if (!validToken(data.token)) {
     throw new HttpError(400, "Invalid purchase credentials");
   }
   const row = await env.DB.prepare(

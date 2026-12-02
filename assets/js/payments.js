@@ -25,7 +25,7 @@
       try {
         const result = await post("/api/checkout", { documentId: button.dataset.buyDocument });
         const checkout = new URL(result.checkoutUrl);
-        if (checkout.protocol !== "https:" || checkout.hostname !== "checkout.stripe.com") throw new Error("Invalid checkout address.");
+        if (checkout.protocol !== "https:" || !/^(?:checkout|buy)\.stripe\.com$/.test(checkout.hostname)) throw new Error("Invalid checkout address.");
         window.location.assign(checkout.href);
       } catch (error) {
         message.textContent = error.message || "Unable to start checkout. Please try again.";
@@ -47,20 +47,22 @@
   async function check() {
     retry.hidden = true;
     download.hidden = true;
-    if (!token || (isSuccess && !sessionId)) {
+    if ((!isSuccess && !token) || (isSuccess && !sessionId)) {
       message.textContent = "This link is incomplete. Please use the recovery link in your email or contact support.";
       return;
     }
     message.textContent = "Preparing your download…";
     try {
       const result = await post(isSuccess ? "/api/purchase-status" : "/api/recovery",
-        isSuccess ? { sessionId, token } : { token });
+        isSuccess ? (token ? { sessionId, token } : { sessionId }) : { token });
       if (result.downloadUrl) {
         download.href = result.downloadUrl;
         download.hidden = false;
         message.textContent = isSuccess
           ? "Your document is ready. A recovery link will also be sent to your email."
           : "Your document is ready. This download link expires in 10 minutes; reload this page for a new one.";
+      } else if (result.status === "paid") {
+        message.textContent = "Payment confirmed. Your download link has been emailed to you; open that email to download your document.";
       } else if (result.status === "pending") {
         message.textContent = "Payment is processing. We will email your recovery link when payment is confirmed.";
         if (++attempts < 12) setTimeout(check, 5000);

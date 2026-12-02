@@ -12,7 +12,12 @@
   "vars": {
     "SITE_URL": "https://boundless-tallawah.com",
     "API_URL": "https://boundless-tallawah.com",
-    "EMAIL_FROM": "documents@boundless-tallawah.com"
+    "EMAIL_FROM": "documents@boundless-tallawah.com",
+    // Shared Stripe Payment Link used for all paid documents. The Worker appends
+    // ?client_reference_id=<document id> so the webhook can map the payment back
+    // to the purchased document. Leave empty to fall back to Worker-created
+    // Checkout Sessions.
+    "PAYMENT_LINK_URL": "https://buy.stripe.com/5kQ7sK7TRgs8ehY2ZA7kc01"
   },
   "d1_databases": [
     {
@@ -52,7 +57,10 @@
       "vars": {
         "SITE_URL": "https://staging.boundless-tallawah.com",
         "API_URL": "https://staging.boundless-tallawah.com",
-        "EMAIL_FROM": "documents@boundless-tallawah.com"
+        "EMAIL_FROM": "documents@boundless-tallawah.com",
+        // Set to a test-mode Payment Link to enable payment-link checkout in
+        // staging; empty falls back to Worker-created Checkout Sessions.
+        "PAYMENT_LINK_URL": ""
       },
       "d1_databases": [
         {

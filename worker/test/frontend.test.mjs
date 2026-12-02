@@ -76,6 +76,52 @@ test("checkout sends only the document ID and redirects to Stripe", async () => 
   assert.deepEqual(app.redirects, ["https://checkout.stripe.com/c/pay/test"]);
 });
 
+test("checkout redirects to Payment Links hosted on buy.stripe.com", async () => {
+  const error = element();
+  const button = element();
+  button.dataset.buyDocument = "guide";
+  button.closest = () => ({ querySelector: () => error });
+  const link = "https://buy.stripe.com/test_abc?client_reference_id=guide";
+  const app = storefront({
+    buttons: [button],
+    responses: [{ body: { checkoutUrl: link } }]
+  });
+  await button.click();
+  assert.deepEqual(app.redirects, [link]);
+});
+
+test("success page without an access token reports the emailed download link", async () => {
+  const section = purchaseSection(true);
+  const app = storefront({
+    section,
+    token: "",
+    responses: [{ body: { status: "paid" } }]
+  });
+  await flush();
+  assert.match(section.message.textContent, /Payment confirmed/);
+  assert.equal(section.download.hidden, true);
+  assert.deepEqual(JSON.parse(app.requests[0].body), { sessionId: "cs_test_abc" });
+});
+
+test("success page without an access token polls until the payment is confirmed", async () => {
+  const section = purchaseSection(true);
+  const app = storefront({
+    section,
+    token: "",
+    responses: [
+      { body: { status: "pending" } },
+      { body: { status: "paid" } }
+    ]
+  });
+  await flush();
+  assert.match(section.message.textContent, /processing/);
+  assert.equal(app.timers.length, 1);
+  app.timers[0]();
+  await flush();
+  assert.match(section.message.textContent, /Payment confirmed/);
+  assert.equal(app.requests[1].url, "https://example.com/api/purchase-status");
+});
+
 test("checkout reports errors and rejects redirects outside Stripe", async () => {
   const error = element();
   const button = element();

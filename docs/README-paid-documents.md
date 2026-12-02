@@ -4,24 +4,29 @@ The Documents page reads [`_data/documents.yml`](../_data/documents.yml). Entrie
 
 Before publishing a paid document, configure the separate Stripe test and live environments as described in [Configure Stripe](./README-stripe-configuration.md).
 
-## 1. Create prices and update the catalog
+## 1. Create prices or use the shared Payment Link, then update the catalog
 
-Create an active, positive, one-time USD Stripe Price in **each** mode. In `_data/documents.yml`, add or update the entry:
+Paid documents are charged in one of two ways:
+
+- **Shared Payment Link (current setup):** `PAYMENT_LINK_URL` in [`worker/wrangler.jsonc`](../worker/wrangler.jsonc) points at a Stripe Payment Link that holds the authoritative price. Omit `stripe_price_id`; every paid document charges the link's price. See the [Stripe guide](./README-stripe-configuration.md) for link settings.
+- **Per-document Prices:** create an active, positive, one-time USD Stripe Price in **each** mode and set `stripe_price_id` as below.
+
+In `_data/documents.yml`, add or update the entry:
 
 ```yaml
 - id: example-paid-guide
   title: Example Paid Guide
   description: A premium guide.
   payment_required: true
-  stripe_price_id: price_liveExample123
+  # stripe_price_id: price_liveExample123   # only for per-document Prices
   msrp: "19.99"
 ```
 
-Replace the example Price ID with the actual **live** Price ID. The fields mean:
+The fields mean:
 
-- `id`: stable, unique among paid documents; use lowercase letters and digits separated by single hyphens. Keep it stable across updates.
+- `id`: stable, unique among paid documents; use lowercase letters and digits separated by single hyphens. Keep it stable across updates — it is also the `client_reference_id` passed to Stripe.
 - `payment_required`: the boolean `true`, not a quoted string.
-- `stripe_price_id`: live Stripe Price ID, beginning with `price_`. The backend, not the browser, chooses the price.
+- `stripe_price_id`: optional live Stripe Price ID, beginning with `price_`. Omit it when using the shared Payment Link; the backend, not the browser, always chooses the price.
 - `msrp`: optional, quoted USD amount with two decimal places. It is labelled MSRP and does not control the checkout price; omit it if not applicable.
 - Do **not** set `file` on a paid entry. Paid cards show a purchase button rather than public View and Download links.
 
@@ -40,7 +45,7 @@ Add a matching entry to [`worker/private-documents.json`](../worker/private-docu
 }
 ```
 
-Use the actual **test-mode** Price ID. `object_key` is the exact key inside R2, not a URL; staging and production use separate buckets but the same key. The file is a server-side mapping and must not contain credentials. Every mapping must correspond to a paid catalog entry. Deployment generates the Worker catalog from both files: staging selects the test Price ID, and production selects the live Price ID.
+`object_key` is the exact key inside R2, not a URL; staging and production use separate buckets but the same key. The file is a server-side mapping and must not contain credentials. Every mapping must correspond to a paid catalog entry. `test_stripe_price_id` is required only when the catalog entry sets `stripe_price_id` (per-document Prices); with the shared Payment Link it can be omitted and deployment generates the Worker catalog from both files using the link's price.
 
 ## 3. Upload the PDF privately
 

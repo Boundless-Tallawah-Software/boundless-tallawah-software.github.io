@@ -125,6 +125,28 @@ Worker logic:
   - Timestamps (created, updated, refunded)
 - **Never** grant download access based solely on a browser redirect to the success URL. Fulfillment requires a verified webhook or a server-side Stripe API verification.
 
+### 3.3 Shared Payment Link mode
+
+When `PAYMENT_LINK_URL` is configured (wrangler.jsonc), `/api/checkout` no longer creates Checkout Sessions. It validates the document ID against the paid catalog and returns the shared Stripe Payment Link with `?client_reference_id=<document id>` appended. The link holds the authoritative price; every paid document charges the same amount.
+
+- Configure the link's **After the payment** confirmation to redirect to `{site origin}/purchase/success/?session_id={CHECKOUT_SESSION_ID}`.
+- Disable **Adaptive Pricing** on the link so charges remain USD; the webhook rejects sessions in other currencies.
+- The webhook fulfills link sessions by resolving `client_reference_id` against the paid catalog; unknown references are rejected. It materializes the checkout-intent row (empty success-token hash, zero expiry) so purchases and downloads keep working.
+- Payment Link sessions have no per-click success token, so `/api/purchase-status` accepts a session ID alone and reports status without a download URL; the download is delivered through the emailed recovery link only.
+- Paid catalog entries may omit `stripe_price_id` in this mode; the link's price is authoritative. Setting `PAYMENT_LINK_URL` to empty falls back to the Worker-created Checkout Session flow above.
+
+#### Passing the document identity to Stripe
+
+The document name is display data; fulfillment needs a stable mapping from the payment back to the document. Options, in order of preference:
+
+1. **`client_reference_id` URL parameter (implemented).** Documented for Payment Links: values up to 200 characters of alphanumerics, dashes, and underscores are attached to the Checkout Session and delivered in the `checkout.session.completed` webhook. Pass the stable document `id`, not the human title (titles contain spaces and punctuation that Stripe silently drops).
+2. **One Payment Link per document.** Each link gets its own product and price; the webhook maps `session.payment_link` (the `plink_...` ID) to the document. Removes the shared-price constraint but requires maintaining one link per document in both test and live mode.
+3. **Metadata on API-created Payment Links.** `metadata` can be attached when a link is created through the API. Verify in testing that it surfaces on the resulting Checkout Session before relying on it — `session.payment_link` and `client_reference_id` are the documented, guaranteed handles.
+4. **UTM parameters** (`utm_campaign`, `utm_content`, ...) are echoed to the confirmation redirect for analytics only; they never reach the webhook and must not be used for fulfillment.
+5. **Worker-created Checkout Sessions** (the fallback flow) accept arbitrary server-side metadata per session and remain the most flexible option when per-click context is needed.
+
+`client_reference_id` values must stay free of sensitive information: Payment Links are shared URLs and the reference is not a secret.
+
 ## 4. Protected Document Delivery
 
 ### 4.1 Recovery URL (long-lived, revocable)

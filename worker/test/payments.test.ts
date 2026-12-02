@@ -20,14 +20,16 @@ let queue: ReturnType<typeof vi.fn>;
 let email: ReturnType<typeof vi.fn>;
 let price: Record<string, unknown>;
 
-const testEnv = () => ({
+const testEnv = (overrides: Record<string, unknown> = {}) => ({
   ...env,
   STRIPE_SECRET_KEY: "sk_test_example",
   STRIPE_WEBHOOK_SECRET: webhookSecret,
   TOKEN_ENCRYPTION_KEY: secret,
   DOWNLOAD_SIGNING_KEY: secret,
+  PAYMENT_LINK_URL: "",
   EMAIL_QUEUE: { send: queue },
-  EMAIL: { send: email }
+  EMAIL: { send: email },
+  ...overrides
 });
 
 function post(path: string, body: object): Request {
@@ -38,8 +40,8 @@ function post(path: string, body: object): Request {
   });
 }
 
-async function call(path: string, body: object): Promise<Response> {
-  return worker.fetch(post(path, body), testEnv());
+async function call(path: string, body: object, overrides: Record<string, unknown> = {}): Promise<Response> {
+  return worker.fetch(post(path, body), testEnv(overrides));
 }
 
 async function sendEvent(type: string, object: object, eventId = "evt_123"): Promise<Response> {
@@ -106,6 +108,57 @@ describe("paid documents", () => {
     expect((await call("/api/checkout", { documentId: "free-document" })).status).toBe(400);
     await startCheckout();
     expect(successUrl).toContain("session_id={CHECKOUT_SESSION_ID}#");
+  });
+
+  it("returns the shared Payment Link with the document as client_reference_id when configured", async () => {
+    const response = await call("/api/checkout", { documentId: "guide" }, { PAYMENT_LINK_URL: "https://buy.stripe.com/test_abc" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ checkoutUrl: "https://buy.stripe.com/test_abc?client_reference_id=guide" });
+  });
+
+  it("rejects a configured Payment Link outside buy.stripe.com", async () => {
+    expect((await call("/api/checkout", { documentId: "guide" }, { PAYMENT_LINK_URL: "https://attacker.example/pay" })).status).toBe(500);
+    expect((await call("/api/checkout", { documentId: "guide" }, { PAYMENT_LINK_URL: "http://buy.stripe.com/test_abc" })).status).toBe(500);
+  });
+
+  it("fulfills payment-link sessions from client_reference_id and reports status without a token", async () => {
+    await env.DOCUMENTS.put("private/guide.pdf", "PDF content");
+    expect((await sendEvent("checkout.session.completed", { id: sessionId })).status).toBe(200);
+    const intent = await env.DB.prepare(
+      "SELECT success_expires_at, success_token_hash, status FROM checkout_intents WHERE session_id = ?"
+    ).bind(sessionId).first<{ success_expires_at: number; success_token_hash: string; status: string }>();
+    expect(intent?.success_expires_at).toBe(0);
+    expect(intent?.success_token_hash).toBe("");
+    expect(await (await call("/api/purchase-status", { sessionId })).json()).toEqual({ status: "paid" });
+    expect((await (await call("/api/purchase-status", { sessionId })).json()).downloadUrl).toBeUndefined();
+
+    const purchaseId = queue.mock.calls[0][0].purchaseId;
+    const message = { body: { purchaseId }, ack: vi.fn(), retry: vi.fn() };
+    await worker.queue({ messages: [message] }, testEnv());
+    expect(email).toHaveBeenCalledOnce();
+    const recoveryToken = new URL(email.mock.calls[0][0].text.match(/https:\/\/\S+/)[0]).hash.slice(1);
+    const recovery = await (await call("/api/recovery", { token: recoveryToken })).json();
+    const file = await worker.fetch(new Request(recovery.downloadUrl), testEnv());
+    expect(file.status).toBe(200);
+    expect(await file.text()).toBe("PDF content");
+  });
+
+  it("does not fulfill a payment-link session with an unknown client_reference_id", async () => {
+    session.client_reference_id = "not-in-catalog";
+    expect((await sendEvent("checkout.session.completed", { id: sessionId })).status).toBe(500);
+    expect(await (await call("/api/purchase-status", { sessionId })).json()).toEqual({ status: "pending" });
+    expect(queue).not.toHaveBeenCalled();
+  });
+
+  it("reports pending and failed payment-link sessions without a token", async () => {
+    expect(await (await call("/api/purchase-status", { sessionId })).json()).toEqual({ status: "pending" });
+    session.payment_status = "unpaid";
+    expect((await sendEvent("checkout.session.completed", { id: sessionId })).status).toBe(200);
+    expect(await (await call("/api/purchase-status", { sessionId })).json()).toEqual({ status: "pending" });
+    session.payment_status = "paid";
+    expect((await sendEvent("checkout.session.async_payment_failed", { id: sessionId }, "evt_failed")).status).toBe(200);
+    expect(await (await call("/api/purchase-status", { sessionId })).json()).toEqual({ status: "pending" });
+    expect(queue).not.toHaveBeenCalled();
   });
 
   it("does not create Checkout Sessions for non-USD or inactive prices", async () => {

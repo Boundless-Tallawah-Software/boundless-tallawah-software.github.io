@@ -19,8 +19,8 @@ export function createCatalog(documents, privateDocuments, mode) {
     ids.add(id);
     if (typeof title !== "string" || !title.trim()) throw new Error(`${id}: title is required`);
     if (document.file) throw new Error(`${id}: paid documents must not have a public file`);
-    if (typeof priceId !== "string" || !/^price_[A-Za-z0-9]+$/.test(priceId)) {
-      throw new Error(`${id}: a valid stripe_price_id is required`);
+    if (priceId !== undefined && (typeof priceId !== "string" || !/^price_[A-Za-z0-9]+$/.test(priceId))) {
+      throw new Error(`${id}: stripe_price_id must be a valid Stripe Price ID when present`);
     }
     if (msrp !== undefined && (typeof msrp !== "string" || !/^(?:0|[1-9]\d*)\.\d{2}$/.test(msrp))) {
       throw new Error(`${id}: msrp must be a quoted USD amount such as "19.99"`);
@@ -29,8 +29,12 @@ export function createCatalog(documents, privateDocuments, mode) {
     if (!privateDocument || typeof privateDocument.object_key !== "string" || !privateDocument.object_key.trim()) {
       throw new Error(`${id}: add object_key to worker/private-documents.json`);
     }
-    const selectedPrice = mode === "test" ? privateDocument.test_stripe_price_id : priceId;
-    if (typeof selectedPrice !== "string" || !/^price_[A-Za-z0-9]+$/.test(selectedPrice)) {
+    // Paid documents without a stripe_price_id are fulfilled through the shared
+    // Stripe Payment Link configured as PAYMENT_LINK_URL; the link holds the price.
+    const selectedPrice = priceId === undefined
+      ? null
+      : mode === "test" ? privateDocument.test_stripe_price_id : priceId;
+    if (selectedPrice !== null && (typeof selectedPrice !== "string" || !/^price_[A-Za-z0-9]+$/.test(selectedPrice))) {
       throw new Error(`${id}: a valid ${mode} Stripe Price ID is required`);
     }
     catalog[id] = { title, priceId: selectedPrice, objectKey: privateDocument.object_key };
