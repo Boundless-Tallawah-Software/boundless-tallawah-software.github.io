@@ -21,6 +21,12 @@ When you contact us or fill out forms on our website, we may collect:
 - Phone number
 - Company information
 - Any other information you choose to provide
+- Checkout and purchase records, including document and Stripe payment identifiers
+- Customer email address used to fulfill a paid document and send recovery links
+
+Purchase and payment processing are handled through Stripe Checkout. Stripe may collect and process payment information directly under its own privacy terms. We use your customer email address to deliver the purchased document and, when needed, send or support a recovery link.
+
+We retain purchase, fulfillment, and entitlement records for as long as needed to provide document access, meet legal or accounting obligations, resolve disputes, and maintain security. Any final deletion schedule will be approved and documented before the production purchase service launches.
 
 ### Automatically Collected Information
 

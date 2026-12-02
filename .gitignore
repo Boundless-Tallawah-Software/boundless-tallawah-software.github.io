@@ -6,6 +6,10 @@ _site/
 .bundle/
 vendor/
 .ruby-version
+worker/node_modules/
+worker/.wrangler/
+worker/.dev.vars*
+worker/src/catalog.generated.json
 .DS_Store
 node_modules/
 worker/node_modules/

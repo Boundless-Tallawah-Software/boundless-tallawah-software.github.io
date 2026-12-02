@@ -1,0 +1,91 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "boundless-paid-documents",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-28",
+  "compatibility_flags": ["nodejs_compat"],
+  "build": { "command": "node scripts/generate-catalog.mjs" },
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "boundless-tallawah.com/api/*", "zone_name": "boundless-tallawah.com" }
+  ],
+  "vars": {
+    "SITE_URL": "https://boundless-tallawah.com",
+    "API_URL": "https://boundless-tallawah.com",
+    "EMAIL_FROM": "documents@boundless-tallawah.com",
+    // Shared Stripe Payment Link used for all paid documents. The Worker appends
+    // ?client_reference_id=<document id> so the webhook can map the payment back
+    // to the purchased document. Leave empty to fall back to Worker-created
+    // Checkout Sessions.
+    "PAYMENT_LINK_URL": "https://buy.stripe.com/5kQ7sK7TRgs8ehY2ZA7kc01"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "boundless-paid-documents",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    { "binding": "DOCUMENTS", "bucket_name": "boundless-paid-documents" }
+  ],
+  "queues": {
+    "producers": [
+      { "binding": "EMAIL_QUEUE", "queue": "boundless-document-email" }
+    ],
+    "consumers": [
+      {
+        "queue": "boundless-document-email",
+        "dead_letter_queue": "boundless-document-email-dlq",
+        "max_retries": 10
+      }
+    ]
+  },
+  "send_email": [{ "name": "EMAIL" }],
+  "observability": {
+    "enabled": true,
+    "traces": { "enabled": true }
+  },
+  "env": {
+    "staging": {
+      "name": "boundless-paid-documents-staging",
+      "workers_dev": false,
+      "routes": [
+        { "pattern": "staging.boundless-tallawah.com/api/*", "zone_name": "boundless-tallawah.com" }
+      ],
+      "vars": {
+        "SITE_URL": "https://staging.boundless-tallawah.com",
+        "API_URL": "https://staging.boundless-tallawah.com",
+        "EMAIL_FROM": "documents@boundless-tallawah.com",
+        // Set to a test-mode Payment Link to enable payment-link checkout in
+        // staging; empty falls back to Worker-created Checkout Sessions.
+        "PAYMENT_LINK_URL": ""
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "boundless-paid-documents-staging",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [
+        { "binding": "DOCUMENTS", "bucket_name": "boundless-paid-documents-staging" }
+      ],
+      "queues": {
+        "producers": [
+          { "binding": "EMAIL_QUEUE", "queue": "boundless-document-email-staging" }
+        ],
+        "consumers": [
+          {
+            "queue": "boundless-document-email-staging",
+            "dead_letter_queue": "boundless-document-email-staging-dlq",
+            "max_retries": 10
+          }
+        ]
+      },
+      "send_email": [{ "name": "EMAIL" }]
+    }
+  }
+}
