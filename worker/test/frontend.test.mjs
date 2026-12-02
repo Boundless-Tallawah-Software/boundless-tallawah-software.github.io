@@ -189,7 +189,7 @@ test("recovery page reads the token from the URL fragment", async () => {
   assert.deepEqual(JSON.parse(app.requests[0].body), { token: "fragment-token" });
 });
 
-test("Jekyll purchase disclosure is linked and free document cards remain public", async () => {
+test("Jekyll purchase disclosure is linked and document cards remain public or paid", async () => {
   const documents = await readFile(new URL("../../documents.md", import.meta.url), "utf8");
   const catalog = await readFile(new URL("../../_data/documents.yml", import.meta.url), "utf8");
   const policy = await readFile(new URL("../../purchase-policies.md", import.meta.url), "utf8");
@@ -201,7 +201,9 @@ test("Jekyll purchase disclosure is linked and free document cards remain public
   assert.match(policy, /Partial refunds keep access active/);
 
   const freeDocuments = catalog.match(/^- title:/gm) ?? [];
+  const paidDocuments = catalog.match(/^  payment_required: true$/gm) ?? [];
   assert.equal(freeDocuments.length, 4);
+  assert.equal(paidDocuments.length, 1);
   assert.doesNotMatch(documents, /href="#"/);
-  assert.doesNotMatch(catalog, /payment_required:\s*true/);
+  assert.match(catalog, /id: complete-receipt-capture-checklist/);
 });
