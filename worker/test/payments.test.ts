@@ -14,6 +14,7 @@ import worker from "../src/index";
 const webhookSecret = "whsec_test_secret";
 const secret = "a".repeat(48);
 const BASE = "https://www.boundless-tallawah.com";
+const API_BASE = "https://boundless-tallawah.com";
 const sessionId = "cs_test_abc123";
 let session: Record<string, unknown>;
 let successUrl: string;
@@ -122,6 +123,34 @@ describe("paid documents", () => {
     expect((await call("/api/checkout", { documentId: "guide" }, { PAYMENT_LINK_URL: "http://buy.stripe.com/test_abc" })).status).toBe(500);
   });
 
+  it("accepts www and bare storefront origins on the configured API origin", async () => {
+    for (const origin of [BASE, API_BASE]) {
+      const response = await worker.fetch(new Request(`${API_BASE}/api/checkout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: origin },
+        body: JSON.stringify({ documentId: "guide" })
+      }), testEnv({ API_URL: API_BASE, PAYMENT_LINK_URL: "https://buy.stripe.com/test_abc" }));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Access-Control-Allow-Origin")).toBe(origin);
+    }
+
+    const preflight = await worker.fetch(new Request(`${API_BASE}/api/checkout`, {
+      method: "OPTIONS",
+      headers: { Origin: BASE, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type" }
+    }), testEnv({ API_URL: API_BASE }));
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("Access-Control-Allow-Origin")).toBe(BASE);
+    expect(preflight.headers.get("Access-Control-Allow-Headers")).toBe("Content-Type");
+
+    const rejected = await worker.fetch(new Request(`${API_BASE}/api/checkout`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "https://attacker.example" },
+      body: JSON.stringify({ documentId: "guide" })
+    }), testEnv({ API_URL: API_BASE }));
+    expect(rejected.status).toBe(403);
+    expect(rejected.headers.get("Access-Control-Allow-Origin")).toBeNull();
+  });
+
   it("fulfills payment-link sessions from client_reference_id and reports status without a token", async () => {
     await env.DOCUMENTS.put("private/guide.pdf", "PDF content");
     expect((await sendEvent("checkout.session.completed", { id: sessionId })).status).toBe(200);
@@ -137,8 +166,11 @@ describe("paid documents", () => {
     const message = { body: { purchaseId }, ack: vi.fn(), retry: vi.fn() };
     await worker.queue({ messages: [message] }, testEnv());
     expect(email).toHaveBeenCalledOnce();
-    const recoveryToken = new URL(email.mock.calls[0][0].text.match(/https:\/\/\S+/)[0]).hash.slice(1);
+    const recoveryUrl = new URL(email.mock.calls[0][0].text.match(/https:\/\/\S+/)[0]);
+    expect(recoveryUrl.origin).toBe(BASE);
+    const recoveryToken = recoveryUrl.hash.slice(1);
     const recovery = await (await call("/api/recovery", { token: recoveryToken })).json();
+    expect(new URL(recovery.downloadUrl).origin).toBe(API_BASE);
     const file = await worker.fetch(new Request(recovery.downloadUrl), testEnv());
     expect(file.status).toBe(200);
     expect(await file.text()).toBe("PDF content");

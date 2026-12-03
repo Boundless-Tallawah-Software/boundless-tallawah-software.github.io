@@ -12,7 +12,7 @@
   ],
   "vars": {
     "SITE_URL": "https://www.boundless-tallawah.com",
-    "API_URL": "https://www.boundless-tallawah.com",
+    "API_URL": "https://boundless-tallawah.com",
     "EMAIL_FROM": "documents@boundless-tallawah.com",
     // Shared Stripe Payment Link used for all paid documents. The Worker appends
     // ?client_reference_id=<document id> so the webhook can map the payment back

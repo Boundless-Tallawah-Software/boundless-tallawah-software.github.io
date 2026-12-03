@@ -6,6 +6,7 @@ description: >-
   tailored to Caribbean businesses.
 baseurl: ""
 url: "https://www.boundless-tallawah.com"
+payments_api_url: "https://boundless-tallawah.com"
 
 # theme: minima # Removed - using custom Digital Atelier theme
 
