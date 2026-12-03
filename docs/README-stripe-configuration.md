@@ -16,7 +16,7 @@ The Stripe Price is the actual checkout price; the optional catalog MSRP is disp
 Paid documents default to the shared Stripe Payment Link in `PAYMENT_LINK_URL` ([wrangler.jsonc](../worker/wrangler.jsonc)); the Worker appends `?client_reference_id=<document id>` and the webhook maps the payment back to the document. For each mode:
 
 1. Create the Payment Link in the Stripe Dashboard with the correct one-time USD price and disable **Adaptive Pricing** so charges stay USD (the webhook rejects other currencies).
-2. Under **After the payment**, choose **Redirect to your website** and set the URL to `{site origin}/purchase/success/?session_id={CHECKOUT_SESSION_ID}` (for example `https://www.boundless-tallawah.com/purchase/success/?session_id={CHECKOUT_SESSION_ID}`).
+2. Under **After the payment**, choose **Redirect to your website** and set the URL to `{site origin}/purchase/success/?session_id={CHECKOUT_SESSION_ID}` (for example `https://boundless-tallawah.com/purchase/success/?session_id={CHECKOUT_SESSION_ID}`).
 3. Put the **live** link URL in the top-level `PAYMENT_LINK_URL` and a **test-mode** link URL in the staging environment's `PAYMENT_LINK_URL`. Leave the value empty to fall back to Worker-created Checkout Sessions.
 
 All paid documents share the link and therefore the same price. Keep `client_reference_id` values free of sensitive information; Payment Links are shared URLs.
@@ -27,7 +27,7 @@ The configuration is in [`worker/wrangler.jsonc`](../worker/wrangler.jsonc). Run
 
 - Provision separate staging and production D1 databases, private R2 buckets, email queues, and dead-letter queues with the names in the corresponding configuration. Replace **both** placeholder D1 database IDs in `wrangler.jsonc` with the IDs of the appropriate databases.
 - Configure Cloudflare Email Sending for the `EMAIL` binding and verify the domain/address used by `EMAIL_FROM`. Check delivery and monitor the dead-letter queue for failures.
-- Configure the Worker routes and DNS for each environment. The configured staging site must serve this Jekyll site and its purchase pages; production uses `https://www.boundless-tallawah.com`. The production Worker routes include both the bare domain and `www` so existing webhook endpoints keep working. `SITE_URL` must match the storefront origin and `API_URL` must be the public Worker origin. If they differ, set Jekyll's `payments_api_url` to the Worker origin when building the site.
+- Configure the Worker routes and DNS for each environment. The configured staging site must serve this Jekyll site and its purchase pages; production uses `https://boundless-tallawah.com`. `SITE_URL` must match the storefront origin and `API_URL` must be the public Worker origin. If they differ, set Jekyll's `payments_api_url` to the Worker origin when building the site.
 - Keep each R2 bucket private; do not enable public access or a public custom domain.
 
 Apply the database migrations to each configured remote database:
@@ -46,7 +46,7 @@ Create separate Stripe webhook endpoints for test and live mode:
 | Environment | Endpoint |
 | --- | --- |
 | Staging / test | `https://staging.boundless-tallawah.com/api/stripe/webhook` |
-| Production / live | `https://www.boundless-tallawah.com/api/stripe/webhook` |
+| Production / live | `https://boundless-tallawah.com/api/stripe/webhook` |
 
 Use the actual Worker API origin if you changed it. Subscribe each endpoint to:
 
