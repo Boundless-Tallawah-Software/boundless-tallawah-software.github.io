@@ -16,7 +16,7 @@ The Stripe Price is the actual checkout price; the optional catalog MSRP is disp
 Paid documents default to the shared Stripe Payment Link in `PAYMENT_LINK_URL` ([wrangler.jsonc](../worker/wrangler.jsonc)); the Worker appends `?client_reference_id=<document id>` and the webhook maps the payment back to the document. For each mode:
 
 1. Create the Payment Link in the Stripe Dashboard with the correct one-time USD price and disable **Adaptive Pricing** so charges stay USD (the webhook rejects other currencies).
-2. Under **After the payment**, choose **Redirect to your website** and set the URL to `{site origin}/purchase/success/?session_id={CHECKOUT_SESSION_ID}` (for example `https://boundless-tallawah.com/purchase/success/?session_id={CHECKOUT_SESSION_ID}`).
+2. Under **After the payment**, choose **Redirect to your website** and set the URL to `{site origin}/purchase/success/?session_id={CHECKOUT_SESSION_ID}` (for example `https://www.boundless-tallawah.com/purchase/success/?session_id={CHECKOUT_SESSION_ID}`).
 3. Put the **live** link URL in the top-level `PAYMENT_LINK_URL` and a **test-mode** link URL in the staging environment's `PAYMENT_LINK_URL`. Leave the value empty to fall back to Worker-created Checkout Sessions.
 
 All paid documents share the link and therefore the same price. Keep `client_reference_id` values free of sensitive information; Payment Links are shared URLs.
