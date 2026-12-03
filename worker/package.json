@@ -13,10 +13,7 @@
     "deploy:production": "CATALOG_MODE=live wrangler deploy --env=\"\"",
     "deploy:staging": "CATALOG_MODE=test wrangler deploy --env staging",
     "dry-run": "CATALOG_MODE=live wrangler deploy --dry-run --env=\"\"",
-    "dry-run:staging": "CATALOG_MODE=test wrangler deploy --dry-run --env staging",
-    "resources:check": "node scripts/check-cloudflare-resources.mjs",
-    "resources:provision:staging": "node scripts/provision-cloudflare-resources.mjs staging",
-    "resources:provision:production": "node scripts/provision-cloudflare-resources.mjs production"
+    "dry-run:staging": "CATALOG_MODE=test wrangler deploy --dry-run --env staging"
   },
   "dependencies": {
     "stripe": "^23.2.0",
