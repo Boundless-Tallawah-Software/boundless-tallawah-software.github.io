@@ -12,11 +12,12 @@ subtitle: Brochures, product information, and other resources from Boundless Tal
       <h2 class="mt-4 text-2xl font-bold text-primary">{{ document.title | escape }}</h2>
       <p class="mt-3 text-on-surface-variant">{{ document.description | escape }}</p>
       {% if document.payment_required %}
-        <p class="mt-3 font-medium text-primary">Paid document{% if document.msrp %} &middot; MSRP ${{ document.msrp | escape }}{% endif %}</p>
+        <p class="mt-3 font-medium text-primary">Paid document</p>
       {% endif %}
-      <div class="mt-6 flex flex-wrap gap-4">
+      <div class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
         {% if document.payment_required %}
         <button class="rounded bg-primary px-5 py-2.5 font-medium text-white transition-colors hover:bg-primary-container disabled:opacity-60" type="button" data-buy-document="{{ document.id | escape }}">Buy with Stripe</button>
+        <p class="font-medium text-primary">Price: ${{ document.price | escape }} USD{% if document.msrp %} <span class="ml-3 text-on-surface-variant">MSRP: ${{ document.msrp | escape }} USD</span>{% endif %}</p>
         {% else %}
         <a class="rounded bg-primary px-5 py-2.5 font-medium text-white transition-colors hover:bg-primary-container" href="{{ document.file | relative_url }}" target="_blank" rel="noopener noreferrer">View brochure</a>
         <a class="rounded border border-primary px-5 py-2.5 font-medium text-primary transition-colors hover:bg-surface-container" href="{{ document.file | relative_url }}" download>Download</a>

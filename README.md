@@ -92,7 +92,7 @@ We serve the Caribbean. We build web applications, usable in office or when mobi
 
 Place each public PDF in `assets/documents/`, then add its title, description, and site-relative file path to `_data/documents.yml`. The Documents page and navigation link update automatically when the site is built.
 
-For paid documents, set `payment_required: true`, give the document a stable `id` and Stripe `stripe_price_id`, and optionally add a quoted USD `msrp` such as `"19.99"`. MSRP is informational; Stripe determines the amount charged. Do not set `file` for a paid document. Upload the PDF to private R2 and add its object key and test Price ID to `worker/private-documents.json`. All existing documents remain free until explicitly changed.
+For paid documents, set `payment_required: true`, give the document a stable `id`, and add a quoted USD `price` such as `"16.28"` for display beside the purchase button. Set Stripe `stripe_price_id` only for per-document Prices; the shared Payment Link does not need it. Optionally add a quoted USD `msrp` such as `"27.00"`. Price and MSRP are informational; Stripe determines the amount charged. Do not set `file` for a paid document. Upload the PDF to private R2 and add its object key and test Price ID to `worker/private-documents.json`. All existing documents remain free until explicitly changed.
 
 See [Configure Stripe](docs/README-stripe-configuration.md) and [Tag documents as paid](docs/README-paid-documents.md) for setup, deployment, and verification.
 

@@ -225,4 +225,8 @@ test("Jekyll purchase disclosure is linked and document cards remain public or p
   assert.equal(paidDocuments.length, 1);
   assert.doesNotMatch(documents, /href="#"/);
   assert.match(catalog, /id: complete-receipt-capture-checklist/);
+  assert.match(catalog, /^  price: "16\.28"$/m);
+  assert.match(catalog, /^  msrp: "27\.00"$/m);
+  assert.match(documents, /Price: \$\{\{ document\.price \| escape \}\} USD/);
+  assert.match(documents, /MSRP: \$\{\{ document\.msrp \| escape \}\} USD/);
 });
