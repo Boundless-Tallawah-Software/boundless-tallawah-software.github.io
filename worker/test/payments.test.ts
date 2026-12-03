@@ -13,6 +13,7 @@ import worker from "../src/index";
 
 const webhookSecret = "whsec_test_secret";
 const secret = "a".repeat(48);
+const BASE = "https://www.boundless-tallawah.com";
 const sessionId = "cs_test_abc123";
 let session: Record<string, unknown>;
 let successUrl: string;
@@ -33,9 +34,9 @@ const testEnv = (overrides: Record<string, unknown> = {}) => ({
 });
 
 function post(path: string, body: object): Request {
-  return new Request(`https://boundless-tallawah.com${path}`, {
+  return new Request(`${BASE}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Origin: "https://boundless-tallawah.com" },
+    headers: { "Content-Type": "application/json", Origin: BASE },
     body: JSON.stringify(body)
   });
 }
@@ -50,7 +51,7 @@ async function sendEvent(type: string, object: object, eventId = "evt_123"): Pro
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(webhookSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${timestamp}.${body}`));
   const hex = [...new Uint8Array(signature)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  return worker.fetch(new Request("https://boundless-tallawah.com/api/stripe/webhook", {
+  return worker.fetch(new Request(`${BASE}/api/stripe/webhook`, {
     method: "POST",
     headers: { "Stripe-Signature": `t=${timestamp},v1=${hex}` },
     body
@@ -172,7 +173,7 @@ describe("paid documents", () => {
 
   it("rejects forged webhooks and does not fulfill unpaid asynchronous payments", async () => {
     const token = await startCheckout();
-    const invalid = await worker.fetch(new Request("https://boundless-tallawah.com/api/stripe/webhook", {
+    const invalid = await worker.fetch(new Request(`${BASE}/api/stripe/webhook`, {
       method: "POST", headers: { "Stripe-Signature": "bad" }, body: "{}"
     }), testEnv());
     expect(invalid.status).toBe(400);
@@ -379,11 +380,11 @@ describe("paid documents", () => {
   it("rejects altered, expired or unowned download tokens", async () => {
     const token = await signDownload(crypto.randomUUID(), secret);
     const tampered = `${token.slice(0, -1)}${token.endsWith("A") ? "B" : "A"}`;
-    expect((await worker.fetch(new Request(`https://boundless-tallawah.com/api/download?token=${tampered}`), testEnv())).status).toBe(403);
-    expect((await worker.fetch(new Request(`https://boundless-tallawah.com/api/download?token=${token}`), testEnv())).status).toBe(403);
+    expect((await worker.fetch(new Request(`${BASE}/api/download?token=${tampered}`), testEnv())).status).toBe(403);
+    expect((await worker.fetch(new Request(`${BASE}/api/download?token=${token}`), testEnv())).status).toBe(403);
     vi.useFakeTimers();
     vi.advanceTimersByTime(601_000);
-    expect((await worker.fetch(new Request(`https://boundless-tallawah.com/api/download?token=${token}`), testEnv())).status).toBe(403);
+    expect((await worker.fetch(new Request(`${BASE}/api/download?token=${token}`), testEnv())).status).toBe(403);
     vi.useRealTimers();
   });
 });
