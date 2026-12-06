@@ -35,14 +35,18 @@ function json(data: object, status = 200): Response {
   });
 }
 
+function configuredOrigins(env: WorkerEnv): string[] {
+  return [env.SITE_URL, env.API_URL].map((url) => new URL(url).origin);
+}
+
 function originAllowed(request: Request, env: WorkerEnv): boolean {
   const origin = request.headers.get("Origin");
-  return !origin || origin === new URL(env.SITE_URL).origin;
+  return !origin || configuredOrigins(env).includes(origin);
 }
 
 function withCors(response: Response, request: Request, env: WorkerEnv): Response {
   const origin = request.headers.get("Origin");
-  if (origin && origin === new URL(env.SITE_URL).origin) {
+  if (origin && configuredOrigins(env).includes(origin)) {
     response.headers.set("Access-Control-Allow-Origin", origin);
     response.headers.set("Vary", "Origin");
   }

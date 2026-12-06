@@ -10,3 +10,9 @@
 - title: Apple Maps Business Guide
   description: Learn how to claim and update your Apple Business Connect Place Card, including your map pin, contact details, hours, website, and photos.
   file: /assets/documents/apple-maps-business-guide-boundless-tallawah-software.pdf
+- id: complete-receipt-capture-checklist
+  title: Complete Receipt Capture Checklist
+  description: A practical checklist for consistently capturing complete receipts and organizing the details needed for accounting and recordkeeping.
+  payment_required: true
+  price: "16.28"
+  msrp: "27.00"

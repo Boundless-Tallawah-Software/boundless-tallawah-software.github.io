@@ -12,7 +12,7 @@ export function createCatalog(documents, privateDocuments, mode) {
       throw new Error("payment_required must be a boolean");
     }
     if (!document.payment_required) continue;
-    const { id, title, stripe_price_id: priceId, msrp } = document;
+    const { id, title, stripe_price_id: priceId, price, msrp } = document;
     if (typeof id !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || ids.has(id)) {
       throw new Error(`Invalid or duplicate paid document id: ${id}`);
     }
@@ -21,6 +21,9 @@ export function createCatalog(documents, privateDocuments, mode) {
     if (document.file) throw new Error(`${id}: paid documents must not have a public file`);
     if (priceId !== undefined && (typeof priceId !== "string" || !/^price_[A-Za-z0-9]+$/.test(priceId))) {
       throw new Error(`${id}: stripe_price_id must be a valid Stripe Price ID when present`);
+    }
+    if (typeof price !== "string" || !/^(?:0|[1-9]\d*)\.\d{2}$/.test(price)) {
+      throw new Error(`${id}: price must be a quoted USD amount such as "19.99"`);
     }
     if (msrp !== undefined && (typeof msrp !== "string" || !/^(?:0|[1-9]\d*)\.\d{2}$/.test(msrp))) {
       throw new Error(`${id}: msrp must be a quoted USD amount such as "19.99"`);

@@ -7,10 +7,11 @@
   "build": { "command": "node scripts/generate-catalog.mjs" },
   "workers_dev": false,
   "routes": [
-    { "pattern": "boundless-tallawah.com/api/*", "zone_name": "boundless-tallawah.com" }
+    { "pattern": "boundless-tallawah.com/api/*", "zone_name": "boundless-tallawah.com" },
+    { "pattern": "www.boundless-tallawah.com/api/*", "zone_name": "boundless-tallawah.com" }
   ],
   "vars": {
-    "SITE_URL": "https://boundless-tallawah.com",
+    "SITE_URL": "https://www.boundless-tallawah.com",
     "API_URL": "https://boundless-tallawah.com",
     "EMAIL_FROM": "documents@boundless-tallawah.com",
     // Shared Stripe Payment Link used for all paid documents. The Worker appends
@@ -23,7 +24,7 @@
     {
       "binding": "DB",
       "database_name": "boundless-paid-documents",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "94df5068-9de0-4c9d-884a-e51f5e9dea8a",
       "migrations_dir": "migrations"
     }
   ],
@@ -66,7 +67,7 @@
         {
           "binding": "DB",
           "database_name": "boundless-paid-documents-staging",
-          "database_id": "00000000-0000-0000-0000-000000000000",
+          "database_id": "85a35a09-c0cf-418b-9124-95b14838c5f4",
           "migrations_dir": "migrations"
         }
       ],

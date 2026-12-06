@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { parse } from "yaml";
 
 const source = await readFile(new URL("../../assets/js/payments.js", import.meta.url), "utf8");
 
@@ -15,13 +16,13 @@ function element() {
   };
 }
 
-function storefront({ buttons = [], section = null, responses = [], token = "secret-token", hash = "" } = {}) {
+function storefront({ buttons = [], section = null, responses = [], token = "secret-token", hash = "", origin = "https://example.com", apiBase = "" } = {}) {
   const requests = [];
   const redirects = [];
   const timers = [];
   const window = {
     location: {
-      origin: "https://example.com",
+      origin,
       search: "?session_id=cs_test_abc",
       hash,
       assign(url) { redirects.push(url); }
@@ -29,7 +30,7 @@ function storefront({ buttons = [], section = null, responses = [], token = "sec
     documentAccessToken: token
   };
   const document = {
-    currentScript: { dataset: { apiBase: "" } },
+    currentScript: { dataset: { apiBase } },
     querySelectorAll: () => buttons,
     querySelector: () => section
   };
@@ -74,6 +75,24 @@ test("checkout sends only the document ID and redirects to Stripe", async () => 
   assert.equal(app.requests[0].url, "https://example.com/api/checkout");
   assert.deepEqual(JSON.parse(app.requests[0].body), { documentId: "guide" });
   assert.deepEqual(app.redirects, ["https://checkout.stripe.com/c/pay/test"]);
+});
+
+test("www production storefront sends checkout to the configured Worker API", async () => {
+  const config = parse(await readFile(new URL("../../_config.yml", import.meta.url), "utf8"));
+  const error = element();
+  const button = element();
+  button.dataset.buyDocument = "guide";
+  button.closest = () => ({ querySelector: () => error });
+  const app = storefront({
+    origin: config.url,
+    apiBase: config.payments_api_url,
+    buttons: [button],
+    responses: [{ body: { checkoutUrl: "https://buy.stripe.com/test_abc" } }]
+  });
+  await button.click();
+  assert.equal(config.url, "https://www.boundless-tallawah.com");
+  assert.equal(app.requests[0].url, "https://boundless-tallawah.com/api/checkout");
+  assert.deepEqual(app.redirects, ["https://buy.stripe.com/test_abc"]);
 });
 
 test("checkout redirects to Payment Links hosted on buy.stripe.com", async () => {
@@ -189,7 +208,7 @@ test("recovery page reads the token from the URL fragment", async () => {
   assert.deepEqual(JSON.parse(app.requests[0].body), { token: "fragment-token" });
 });
 
-test("Jekyll purchase disclosure is linked and free document cards remain public", async () => {
+test("Jekyll purchase disclosure is linked and document cards remain public or paid", async () => {
   const documents = await readFile(new URL("../../documents.md", import.meta.url), "utf8");
   const catalog = await readFile(new URL("../../_data/documents.yml", import.meta.url), "utf8");
   const policy = await readFile(new URL("../../purchase-policies.md", import.meta.url), "utf8");
@@ -201,7 +220,13 @@ test("Jekyll purchase disclosure is linked and free document cards remain public
   assert.match(policy, /Partial refunds keep access active/);
 
   const freeDocuments = catalog.match(/^- title:/gm) ?? [];
+  const paidDocuments = catalog.match(/^  payment_required: true$/gm) ?? [];
   assert.equal(freeDocuments.length, 4);
+  assert.equal(paidDocuments.length, 1);
   assert.doesNotMatch(documents, /href="#"/);
-  assert.doesNotMatch(catalog, /payment_required:\s*true/);
+  assert.match(catalog, /id: complete-receipt-capture-checklist/);
+  assert.match(catalog, /^  price: "16\.28"$/m);
+  assert.match(catalog, /^  msrp: "27\.00"$/m);
+  assert.match(documents, /Price: \$\{\{ document\.price \| escape \}\} USD/);
+  assert.match(documents, /MSRP: \$\{\{ document\.msrp \| escape \}\} USD/);
 });

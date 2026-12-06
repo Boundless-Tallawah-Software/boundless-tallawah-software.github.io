@@ -19,7 +19,8 @@ In `_data/documents.yml`, add or update the entry:
   description: A premium guide.
   payment_required: true
   # stripe_price_id: price_liveExample123   # only for per-document Prices
-  msrp: "19.99"
+  price: "16.28"
+  msrp: "27.00"
 ```
 
 The fields mean:
@@ -27,7 +28,8 @@ The fields mean:
 - `id`: stable, unique among paid documents; use lowercase letters and digits separated by single hyphens. Keep it stable across updates — it is also the `client_reference_id` passed to Stripe.
 - `payment_required`: the boolean `true`, not a quoted string.
 - `stripe_price_id`: optional live Stripe Price ID, beginning with `price_`. Omit it when using the shared Payment Link; the backend, not the browser, always chooses the price.
-- `msrp`: optional, quoted USD amount with two decimal places. It is labelled MSRP and does not control the checkout price; omit it if not applicable.
+- `price`: required, quoted USD amount with two decimal places, displayed beside the purchase button. It is informational and does not control the Stripe charge.
+- `msrp`: optional, quoted USD amount with two decimal places. It is displayed beside `price`, labelled MSRP, and does not control the checkout price; omit it if not applicable.
 - Do **not** set `file` on a paid entry. Paid cards show a purchase button rather than public View and Download links.
 
 All entries belong to the same YAML list. Preserve the existing free entries unless intentionally changing them.
