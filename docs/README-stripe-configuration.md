@@ -100,4 +100,6 @@ npm run dry-run
 npm run deploy:production
 ```
 
+In CI, the Cloudflare Infrastructure workflow also runs `npm run deploy:production` automatically on pushes to the default branch that change `worker/**` or the workflow file, after validation succeeds.
+
 Publish the matching production Jekyll site and verify a controlled live purchase and recovery email. A deployment alone does not provision these external resources or configure Stripe.
