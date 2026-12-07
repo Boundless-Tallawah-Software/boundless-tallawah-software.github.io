@@ -30,6 +30,9 @@ concurrency:
   group: cloudflare-infrastructure-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+
 jobs:
   validate:
     if: github.event_name != 'workflow_dispatch'
@@ -46,6 +49,7 @@ jobs:
       - name: Validate Cloudflare resources and Worker routes
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/check-cloudflare-resources.mjs
         working-directory: worker
       - name: Run Worker tests
@@ -54,11 +58,13 @@ jobs:
       - name: Dry-run staging Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: npm run dry-run:staging
         working-directory: worker
       - name: Dry-run production Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: npm run dry-run
         working-directory: worker
 
@@ -81,6 +87,7 @@ jobs:
       - name: Deploy production Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: npm run deploy:production
         working-directory: worker
 
@@ -100,6 +107,7 @@ jobs:
       - name: Provision missing Cloudflare resources
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/provision-cloudflare-resources.mjs '${{ inputs.environment }}'
         working-directory: worker
       - name: Commit resource IDs
@@ -114,5 +122,6 @@ jobs:
       - name: Validate provisioned resources
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: node scripts/check-cloudflare-resources.mjs
         working-directory: worker
