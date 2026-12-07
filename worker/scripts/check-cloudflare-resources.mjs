@@ -32,8 +32,14 @@ function extractConfigResources(config) {
   }), r2: unique(r2), queues: unique(queues) };
 }
 
+function extractWorkerRoutes(config) {
+  return [...config.matchAll(/"pattern"\s*:\s*"([^"]+)"\s*,\s*"zone_name"\s*:\s*"([^"]+)"/g)]
+    .map((match) => ({ pattern: match[1], zoneName: match[2] }));
+}
+
 const config = await readFile(configPath, "utf8");
 const expected = extractConfigResources(config);
+const workerRoutes = extractWorkerRoutes(config);
 const d1Rows = await wranglerJson(["d1", "list", "--json"]);
 const d1Names = new Set(d1Rows.map((row) => row.name));
 const r2Names = new Set((await wranglerText(["r2", "bucket", "list"])).split(/\r?\n/)
@@ -56,6 +62,42 @@ for (const bucket of expected.r2) {
 }
 for (const queue of expected.queues) {
   if (!queueNames.has(queue)) missing.push(`Queue missing: ${queue}`);
+}
+
+const apiToken = process.env.CLOUDFLARE_API_TOKEN;
+if (apiToken) {
+  const api = async (path) => {
+    const response = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
+      headers: { Authorization: `Bearer ${apiToken}` }
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok || !body?.success) {
+      const error = body?.errors?.[0]?.message || `${response.status} ${response.statusText}`;
+      throw new Error(`${path}: ${error}`);
+    }
+    return body.result;
+  };
+  const zoneIds = new Map();
+  for (const zoneName of unique(workerRoutes.map((route) => route.zoneName))) {
+    try {
+      const zones = await api(`/zones?name=${encodeURIComponent(zoneName)}&per_page=1`);
+      if (!zones.length) missing.push(`API token cannot access zone: ${zoneName} (grant Zone Read for this zone)`);
+      else zoneIds.set(zoneName, zones[0].id);
+    } catch (error) {
+      missing.push(`API token cannot access zone ${zoneName}: ${error.message}`);
+    }
+  }
+  for (const route of workerRoutes) {
+    const zoneId = zoneIds.get(route.zoneName);
+    if (!zoneId) continue;
+    try {
+      await api(`/zones/${zoneId}/workers/routes?per_page=1`);
+    } catch (error) {
+      missing.push(`API token cannot manage Worker routes for ${route.pattern} in zone ${route.zoneName} (${error.message}); grant Workers Routes Write plus Zone Read for that zone`);
+    }
+  }
+} else {
+  console.warn("CLOUDFLARE_API_TOKEN is not set; skipping Worker route permission validation.");
 }
 
 if (missing.length) {
