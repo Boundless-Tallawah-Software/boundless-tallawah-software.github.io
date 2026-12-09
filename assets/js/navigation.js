@@ -4,14 +4,85 @@ document.querySelectorAll('[data-mobile-navigation]').forEach((mobileNavigation)
   const overflow = mobileNavigation.querySelector('[data-mobile-overflow]');
   const button = mobileNavigation.querySelector('[data-mobile-overflow-button]');
   const panel = mobileNavigation.querySelector('[data-mobile-overflow-panel]');
+  const desktop = window.matchMedia('(min-width: 1280px)');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const previewStorageKey = 'mobile-navigation-preview-seen';
+  let closeAnimation;
+  let previewTimer;
+  let previewCloseTimer;
+  let previewSeen = false;
 
-  const closeOverflow = () => {
+  try {
+    previewSeen = sessionStorage.getItem(previewStorageKey) === 'true';
+  } catch (error) {
+    // The preview can still run when browser storage is unavailable.
+  }
+
+  const openOverflow = () => {
+    if (closeAnimation) {
+      closeAnimation.cancel();
+      closeAnimation = undefined;
+    }
+
+    panel.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
+
+    if (!reducedMotion.matches && panel.animate) {
+      panel.animate(
+        [
+          { opacity: 0, transform: 'translateY(-8px)' },
+          { opacity: 1, transform: 'translateY(0)' }
+        ],
+        { duration: 180, easing: 'ease-out' }
+      );
+    }
+  };
+
+  const closeOverflow = (animate = false) => {
+    window.clearTimeout(previewCloseTimer);
     button.setAttribute('aria-expanded', 'false');
-    panel.hidden = true;
+
+    if (closeAnimation) {
+      closeAnimation.cancel();
+      closeAnimation = undefined;
+    }
+
+    if (animate && !panel.hidden && !reducedMotion.matches && panel.animate) {
+      closeAnimation = panel.animate(
+        [
+          { opacity: 1, transform: 'translateY(0)' },
+          { opacity: 0, transform: 'translateY(-8px)' }
+        ],
+        { duration: 140, easing: 'ease-in' }
+      );
+      closeAnimation.addEventListener('finish', () => {
+        panel.hidden = true;
+        closeAnimation = undefined;
+      }, { once: true });
+    } else {
+      panel.hidden = true;
+    }
+  };
+
+  const previewOverflow = () => {
+    if (previewSeen || reducedMotion.matches || desktop.matches || overflow.hidden || !panel.hasChildNodes()) return;
+
+    previewSeen = true;
+    try {
+      sessionStorage.setItem(previewStorageKey, 'true');
+    } catch (error) {
+      // Storage is optional; the menu remains fully functional without it.
+    }
+
+    previewTimer = window.setTimeout(() => {
+      if (desktop.matches || overflow.hidden || button.getAttribute('aria-expanded') === 'true') return;
+      openOverflow();
+      previewCloseTimer = window.setTimeout(() => closeOverflow(true), 1400);
+    }, 350);
   };
 
   const updateOverflow = () => {
-    if (window.matchMedia('(min-width: 1280px)').matches) {
+    if (desktop.matches) {
       closeOverflow();
       return;
     }
@@ -48,27 +119,37 @@ document.querySelectorAll('[data-mobile-navigation]').forEach((mobileNavigation)
   };
 
   button.addEventListener('click', () => {
+    window.clearTimeout(previewTimer);
     const opening = button.getAttribute('aria-expanded') === 'false';
-    button.setAttribute('aria-expanded', String(opening));
-    panel.hidden = !opening;
+    if (opening) openOverflow();
+    else closeOverflow(true);
   });
 
   document.addEventListener('click', (event) => {
-    if (!overflow.contains(event.target)) closeOverflow();
+    window.clearTimeout(previewTimer);
+    if (!overflow.contains(event.target)) closeOverflow(true);
   });
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && button.getAttribute('aria-expanded') === 'true') {
-      closeOverflow();
+      window.clearTimeout(previewTimer);
+      closeOverflow(true);
       button.focus();
     }
   });
 
   panel.addEventListener('click', (event) => {
-    if (event.target.closest('a')) closeOverflow();
+    if (event.target.closest('a')) closeOverflow(true);
   });
 
   window.addEventListener('resize', updateOverflow);
-  if (document.fonts) document.fonts.ready.then(updateOverflow);
   updateOverflow();
+  if (document.fonts) {
+    document.fonts.ready.then(() => {
+      updateOverflow();
+      previewOverflow();
+    });
+  } else {
+    previewOverflow();
+  }
 });
