@@ -20,4 +20,5 @@
   title: Paper-to-Digital Task Inventory Kit
   description: A practical toolkit for inventorying paper-based tasks and planning their move to digital workflows, with an interactive walkthrough and quick-start guide.
   payment_required: true
-  price: "16.28"
+  price: "44.44"
+  stripe_price_id: price_1UmciGA1mVRyp4Pcd6jkUB9N

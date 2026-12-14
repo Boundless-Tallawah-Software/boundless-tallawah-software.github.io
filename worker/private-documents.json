@@ -3,6 +3,7 @@
     "object_key": "guides/complete-receipt-capture-checklist.pdf"
   },
   "paper-to-digital-task-kit": {
-    "object_key": "kits/paper-to-digital-task-kit-202612.zip"
+    "object_key": "kits/paper-to-digital-task-kit-202612.zip",
+    "test_stripe_price_id": "price_1UmdsEA1mVRyp4PcNK1X3mIl"
   }
 }
