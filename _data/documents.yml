@@ -16,3 +16,8 @@
   payment_required: true
   price: "16.28"
   msrp: "27.00"
+- id: paper-to-digital-task-kit
+  title: Paper-to-Digital Task Inventory Kit
+  description: A practical toolkit for inventorying paper-based tasks and planning their move to digital workflows, with an interactive walkthrough and quick-start guide.
+  payment_required: true
+  price: "16.28"

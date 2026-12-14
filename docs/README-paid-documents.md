@@ -8,8 +8,8 @@ Before publishing a paid document, configure the separate Stripe test and live e
 
 Paid documents are charged in one of two ways:
 
-- **Shared Payment Link (current setup):** `PAYMENT_LINK_URL` in [`worker/wrangler.jsonc`](../worker/wrangler.jsonc) points at a Stripe Payment Link that holds the authoritative price. Omit `stripe_price_id`; every paid document charges the link's price. See the [Stripe guide](./README-stripe-configuration.md) for link settings.
-- **Per-document Prices:** create an active, positive, one-time USD Stripe Price in **each** mode and set `stripe_price_id` as below.
+- **Shared Payment Link (current setup):** `PAYMENT_LINK_URL` in [`worker/wrangler.jsonc`](../worker/wrangler.jsonc) points at a Stripe Payment Link that holds the authoritative price. Omit `stripe_price_id`; every paid document without its own Price charges the link's price. See the [Stripe guide](./README-stripe-configuration.md) for link settings.
+- **Per-document Prices:** create an active, positive, one-time USD Stripe Price in **each** mode and set `stripe_price_id` as below. A per-document Price takes precedence over the shared Payment Link, so both pricing modes can coexist.
 
 In `_data/documents.yml`, add or update the entry:
 
@@ -49,16 +49,16 @@ Add a matching entry to [`worker/private-documents.json`](../worker/private-docu
 
 `object_key` is the exact key inside R2, not a URL; staging and production use separate buckets but the same key. The file is a server-side mapping and must not contain credentials. Every mapping must correspond to a paid catalog entry. `test_stripe_price_id` is required only when the catalog entry sets `stripe_price_id` (per-document Prices); with the shared Payment Link it can be omitted and deployment generates the Worker catalog from both files using the link's price.
 
-## 3. Upload the PDF privately
+## 3. Upload the file privately
 
-Upload the PDF under the configured object key to both private R2 buckets. For example, from `worker/`, replacing the local file path as needed:
+Upload the file under the configured object key to both private R2 buckets. For example, from `worker/`, replacing the local file path as needed:
 
 ```sh
 npx wrangler r2 object put boundless-paid-documents-staging/guides/example-paid-guide.pdf --file /path/to/example-paid-guide.pdf --content-type application/pdf --remote --env staging
 npx wrangler r2 object put boundless-paid-documents/guides/example-paid-guide.pdf --file /path/to/example-paid-guide.pdf --content-type application/pdf --remote --env ""
 ```
 
-These commands upload to remote buckets; confirm the target and file before running them. Never put paid PDFs under `assets/documents/`, commit them to the repository, or expose them through a public bucket. If a PDF has already been published, removing its catalog link does not make previously published copies, Git history, caches, or downloaded copies private. Use a new private file or assess exposure before selling it.
+These commands upload to remote buckets; confirm the target and file before running them. Use the matching `--content-type` for other formats, such as `application/zip` for ZIP archives; downloads preserve the stored content type and the object key's filename extension. Never put paid files under `assets/documents/`, commit them to the repository, or expose them through a public bucket. If a file has already been published, removing its catalog link does not make previously published copies, Git history, caches, or downloaded copies private. Use a new private file or assess exposure before selling it.
 
 ## 4. Validate and publish
 
