@@ -94,6 +94,8 @@ Place each public PDF in `assets/documents/`, then add its title, description, a
 
 For paid documents, set `payment_required: true`, give the document a stable `id`, and add a quoted USD `price` such as `"16.28"` for display beside the purchase button. Set Stripe `stripe_price_id` only for per-document Prices, which take precedence over the shared Payment Link; the shared Payment Link does not need it. Optionally add a quoted USD `msrp` such as `"27.00"`. Price and MSRP are informational; Stripe determines the amount charged. Do not set `file` for a paid document. Upload the private file to R2 and add its object key and test Price ID to `worker/private-documents.json`. All existing documents remain free until explicitly changed.
 
+Per-document checkout and all payment fulfillment require matching Stripe API and webhook secrets configured directly on each Cloudflare Worker environment. Adding Stripe secrets only to GitHub Actions does not configure the Worker runtime.
+
 See [Configure Stripe](docs/README-stripe-configuration.md) and [Tag documents as paid](docs/README-paid-documents.md) for setup, deployment, and verification.
 
 The homepage service cards display their shared content in one expandable panel. Without JavaScript, the cards link directly to the individual service pages.
