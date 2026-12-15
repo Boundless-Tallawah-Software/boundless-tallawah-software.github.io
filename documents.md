@@ -7,7 +7,7 @@ subtitle: Brochures, product information, and other resources from Boundless Tal
 
 <div class="grid gap-6 md:grid-cols-2">
   {% for document in site.data.documents %}
-    <article class="rounded-xl border border-surface-container-high bg-white p-8 editorial-shadow">
+    <article class="rounded-xl border border-surface-container-high {% if document.payment_required %}bg-secondary-fixed/30{% else %}bg-white{% endif %} p-8 editorial-shadow">
       <span class="material-symbols-outlined text-brand-green" aria-hidden="true">description</span>
       <h2 class="mt-4 text-2xl font-bold text-primary">{{ document.title | escape }}</h2>
       <p class="mt-3 text-on-surface-variant">{{ document.description | escape }}</p>

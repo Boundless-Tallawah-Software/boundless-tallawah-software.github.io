@@ -1,8 +1,8 @@
 # Tag documents as paid
 
-The Documents page reads [`_data/documents.yml`](../_data/documents.yml). Entries without `payment_required` (or with `payment_required: false`) remain free and continue to use their public `file` links. No current catalog entries are paid.
+The Documents page reads [`_data/documents.yml`](../_data/documents.yml). Entries without `payment_required` (or with `payment_required: false`) remain free and continue to use their public `file` links. Entries with `payment_required: true` use the configured Stripe checkout flow.
 
-Before publishing a paid document, configure the separate Stripe test and live environments as described in [Configure Stripe](./README-stripe-configuration.md).
+Before publishing a paid document, configure the separate Stripe test and live environments, including the runtime secrets on each Cloudflare Worker, as described in [Configure Stripe](./README-stripe-configuration.md).
 
 ## 1. Create prices or use the shared Payment Link, then update the catalog
 
@@ -71,6 +71,6 @@ npm run dry-run:staging
 npm run dry-run
 ```
 
-The catalog generator checks paid IDs, Price ID formats, MSRP format, and the private mappings; it does not verify that Stripe Prices or R2 objects actually exist. From the repository root, build the Jekyll site with `bundle exec jekyll build`. Deploy the staging Worker and matching staging site, then test checkout and recovery as described in the [Stripe guide](./README-stripe-configuration.md). Deploy the production Worker and matching site only when the live price and private PDF are ready.
+The catalog generator checks paid IDs, Price ID formats, MSRP format, and the private mappings; it does not verify that Stripe Prices or R2 objects actually exist. From the repository root, build the Jekyll site with `bundle exec jekyll build`. Deploy the staging Worker and matching staging site, then test checkout and recovery as described in the [Stripe guide](./README-stripe-configuration.md). Deploy the production Worker and matching site only when the live price and private file are ready.
 
 Deploy the Worker whenever catalog or private mapping values change, and rebuild and publish the Jekyll site whenever the visible catalog changes. Coordinate these releases so the storefront does not advertise an unavailable paid document.

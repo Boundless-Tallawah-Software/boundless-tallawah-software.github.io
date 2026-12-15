@@ -2,13 +2,13 @@
 
 In the examples below, replace `HOST` with your bare domain (for example, `example.com`). Add the appropriate `www.` or `staging.` prefix where shown.
 
-The site uses Stripe-hosted Checkout and a Cloudflare Worker. Do not enable paid documents for customers until the Worker, private storage, email delivery, and Stripe webhook have been configured and tested together. See [Tag documents as paid](./README-paid-documents.md) for catalog and PDF setup.
+The site uses Stripe-hosted Checkout and a Cloudflare Worker. Do not enable paid documents for customers until the Worker, private storage, email delivery, and Stripe webhook have been configured and tested together. See [Tag documents as paid](./README-paid-documents.md) for catalog and private-file setup.
 
 ## 1. Prepare test and live Stripe settings
 
 1. Activate the Stripe account for live payments and use Stripe's test mode while setting up staging.
 2. In each mode, create a product and an **active, positive, one-time USD price** for each document. Copy the `price_...` ID, not the product ID. The Worker checks these price properties before creating a Checkout Session.
-3. Obtain the test and live secret API keys from the Stripe Dashboard. Never commit keys, webhook signing secrets, or token-signing secrets to Git or place them in Jekyll configuration.
+3. Obtain the test and live secret API keys from [Stripe Dashboard → Developers → API keys](https://dashboard.stripe.com/apikeys). Turn **Test mode** off to reveal the live `sk_live_...` key and on to reveal the test `sk_test_...` key. Use each key only with Prices and webhook endpoints from the same mode. Never commit keys, webhook signing secrets, or token-signing secrets to Git or place them in Jekyll configuration.
 4. Configure Stripe's receipt settings if payment receipts are desired. Recovery emails are separate and are sent by the Worker.
 
 The Stripe Price is the actual checkout price; the optional catalog MSRP is display-only. The Worker does not enable automatic tax calculation. Decide and disclose tax, refund, and privacy policies before accepting live payments.
@@ -59,7 +59,9 @@ Use the actual Worker API origin if you changed it. Subscribe each endpoint to:
 - `charge.refunded`
 - `charge.dispute.created`
 
-Copy each endpoint's **signing secret** separately from the API secret key. The Worker verifies the signature and checks the Checkout Session with Stripe before granting access. A full refund or a dispute revokes access; a partial refund does not.
+In [Stripe Workbench → Webhooks](https://dashboard.stripe.com/webhooks), choose **Create an event destination**, select **Your account**, and use the **Snapshot** payload format because the Worker reads the full `event.data.object`. Select the events above, choose **Webhook endpoint** as the destination type, and enter the appropriate URL. After creating the endpoint, open its settings and choose **Reveal secret** beside **Signing secret**.
+
+Copy each endpoint's `whsec_...` **signing secret** separately from the API secret key. Test and live endpoints have different signing secrets. The Worker verifies the signature and checks the Checkout Session with Stripe before granting access. A full refund or a dispute revokes access; a partial refund does not.
 
 ## 4. Set Worker secrets
 
@@ -71,6 +73,14 @@ Set these separately for staging and production:
 | `STRIPE_WEBHOOK_SECRET` | Signing secret for that environment's webhook endpoint                                      |
 | `TOKEN_ENCRYPTION_KEY`  | Independent, randomly generated secret, at least 32 characters, for pending recovery emails |
 | `DOWNLOAD_SIGNING_KEY`  | Different randomly generated secret, at least 32 characters, for download URLs              |
+
+### Cloudflare Worker secrets are not GitHub Actions secrets
+
+These values must be configured directly on each **Cloudflare Worker environment**. Adding `STRIPE_SECRET_KEY` or `STRIPE_WEBHOOK_SECRET` only as GitHub Actions secrets does not make them available to the running Worker. The current Cloudflare Infrastructure workflow passes only `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to Wrangler; it does not synchronize Stripe secrets.
+
+Use either **Cloudflare → Workers & Pages → the environment's Worker → Settings → Variables and Secrets**, or the Wrangler commands below. The production Worker is `boundless-paid-documents`; staging is `boundless-paid-documents-staging`. Use the live `sk_live_...` key, live Price ID, and live endpoint's signing secret together in production, and their test-mode counterparts together in staging.
+
+Per-document checkout calls Stripe before redirecting the customer, so a missing API key or a test/live key and Price mismatch produces the storefront's generic service error. A shared Payment Link redirect can still work without an API call, but payment fulfillment and recovery always require the API key and the correct webhook signing secret.
 
 For each secret, run the appropriate command and enter the value at Wrangler's prompt; replace `SECRET_NAME` with one of the names above:
 
