@@ -114,15 +114,17 @@ async function checkout(request: Request, env: WorkerEnv): Promise<Response> {
   const id = data.documentId;
   if (typeof id !== "string" || !Object.hasOwn(catalog, id)) throw new HttpError(400, "Unknown paid document");
   const document = catalog[id];
-  const link = paymentLinkUrl(env);
-  if (link) {
-    // Shared Payment Link mode: the link holds the authoritative price and the
-    // document is identified by client_reference_id in the completion webhook.
-    const url = new URL(link);
-    url.searchParams.set("client_reference_id", id);
-    return json({ checkoutUrl: url.href });
+  if (!document.priceId) {
+    const link = paymentLinkUrl(env);
+    if (link) {
+      // Shared Payment Link mode: the link holds the authoritative price and the
+      // document is identified by client_reference_id in the completion webhook.
+      const url = new URL(link);
+      url.searchParams.set("client_reference_id", id);
+      return json({ checkoutUrl: url.href });
+    }
+    throw new Error("Paid document has no Stripe Price and no Payment Link is configured");
   }
-  if (!document.priceId) throw new Error("Paid document has no Stripe Price and no Payment Link is configured");
   const stripe = stripeClient(env);
   const price = await stripe.prices.retrieve(document.priceId);
   if (!price.active || price.currency !== "usd" || price.type !== "one_time" || price.unit_amount === null || price.unit_amount <= 0) {
@@ -172,7 +174,7 @@ async function processPaidSession(sessionId: string, eventId: string, env: Worke
     const document = Object.hasOwn(catalog, documentId) ? catalog[documentId] : undefined;
     const itemPriceId = item?.length === 1 ? item[0].price?.id : undefined;
     if (
-      session.mode !== "payment" || session.currency !== "usd" || !document ||
+      session.mode !== "payment" || session.currency !== "usd" || !document || document.priceId !== null ||
       !item || item.length !== 1 || item[0].quantity !== 1 || typeof itemPriceId !== "string" ||
       !paymentIntent || !email || session.amount_total === null
     ) throw new Error("Paid Payment Link session does not match the paid document catalog");
@@ -375,10 +377,11 @@ async function download(request: Request, env: WorkerEnv): Promise<Response> {
   if (!purchase) throw new HttpError(403, "Access has been revoked");
   const object = await env.DOCUMENTS.get(purchase.object_key);
   if (!object) throw new Error("Paid document is missing from private storage");
-  const filename = `${purchase.title.replace(/[^A-Za-z0-9 _-]/g, "").trim() || "document"}.pdf`;
+  const extension = purchase.object_key.match(/\.[A-Za-z0-9]+$/)?.[0] ?? ".pdf";
+  const filename = `${purchase.title.replace(/[^A-Za-z0-9 _-]/g, "").trim() || "document"}${extension}`;
   return new Response(object.body, {
     headers: {
-      "Content-Type": "application/pdf",
+      "Content-Type": object.httpMetadata?.contentType ?? "application/pdf",
       "Content-Disposition": `attachment; filename="${filename}"`,
       "Cache-Control": "private, no-store",
       "Referrer-Policy": "no-referrer",

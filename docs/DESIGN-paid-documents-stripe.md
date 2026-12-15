@@ -127,13 +127,13 @@ Worker logic:
 
 ### 3.3 Shared Payment Link mode
 
-When `PAYMENT_LINK_URL` is configured (wrangler.jsonc), `/api/checkout` no longer creates Checkout Sessions. It validates the document ID against the paid catalog and returns the shared Stripe Payment Link with `?client_reference_id=<document id>` appended. The link holds the authoritative price; every paid document charges the same amount.
+When `PAYMENT_LINK_URL` is configured (wrangler.jsonc), `/api/checkout` uses the shared Stripe Payment Link for paid documents without `stripe_price_id`. It validates the document ID against the paid catalog and returns the link with `?client_reference_id=<document id>` appended. The link holds the authoritative price for those documents.
 
 - Configure the link's **After the payment** confirmation to redirect to `{site origin}/purchase/success/?session_id={CHECKOUT_SESSION_ID}`.
 - Disable **Adaptive Pricing** on the link so charges remain USD; the webhook rejects sessions in other currencies.
 - The webhook fulfills link sessions by resolving `client_reference_id` against the paid catalog; unknown references are rejected. It materializes the checkout-intent row (empty success-token hash, zero expiry) so purchases and downloads keep working.
 - Payment Link sessions have no per-click success token, so `/api/purchase-status` accepts a session ID alone and reports status without a download URL; the download is delivered through the emailed recovery link only.
-- Paid catalog entries may omit `stripe_price_id` in this mode; the link's price is authoritative. Setting `PAYMENT_LINK_URL` to empty falls back to the Worker-created Checkout Session flow above.
+- Paid catalog entries may omit `stripe_price_id` in this mode; the link's price is authoritative. Entries with `stripe_price_id` always use the Worker-created Checkout Session flow above, even when the shared link is configured, and the webhook rejects attempts to fulfill them through the shared link. Setting `PAYMENT_LINK_URL` to empty requires every paid document to have its own Price.
 
 #### Passing the document identity to Stripe
 

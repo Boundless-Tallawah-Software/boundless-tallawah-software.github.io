@@ -5,7 +5,8 @@ import { hash, randomToken, signDownload } from "../src/security";
 
 vi.mock("../src/catalog.generated.json", () => ({
   default: {
-    guide: { title: "Test Guide", priceId: "price_test123", objectKey: "private/guide.pdf" }
+    guide: { title: "Test Guide", priceId: "price_test123", objectKey: "private/guide.pdf" },
+    sharedGuide: { title: "Shared Guide", priceId: null, objectKey: "private/shared-guide.pdf" }
   }
 }));
 
@@ -113,14 +114,21 @@ describe("paid documents", () => {
   });
 
   it("returns the shared Payment Link with the document as client_reference_id when configured", async () => {
+    const response = await call("/api/checkout", { documentId: "sharedGuide" }, { PAYMENT_LINK_URL: "https://buy.stripe.com/test_abc" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ checkoutUrl: "https://buy.stripe.com/test_abc?client_reference_id=sharedGuide" });
+  });
+
+  it("uses a per-document Price instead of the shared Payment Link", async () => {
     const response = await call("/api/checkout", { documentId: "guide" }, { PAYMENT_LINK_URL: "https://buy.stripe.com/test_abc" });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ checkoutUrl: "https://buy.stripe.com/test_abc?client_reference_id=guide" });
+    expect(await response.json()).toEqual({ checkoutUrl: "https://checkout.stripe.com/test" });
+    expect(successUrl).toContain("session_id={CHECKOUT_SESSION_ID}#");
   });
 
   it("rejects a configured Payment Link outside buy.stripe.com", async () => {
-    expect((await call("/api/checkout", { documentId: "guide" }, { PAYMENT_LINK_URL: "https://attacker.example/pay" })).status).toBe(500);
-    expect((await call("/api/checkout", { documentId: "guide" }, { PAYMENT_LINK_URL: "http://buy.stripe.com/test_abc" })).status).toBe(500);
+    expect((await call("/api/checkout", { documentId: "sharedGuide" }, { PAYMENT_LINK_URL: "https://attacker.example/pay" })).status).toBe(500);
+    expect((await call("/api/checkout", { documentId: "sharedGuide" }, { PAYMENT_LINK_URL: "http://buy.stripe.com/test_abc" })).status).toBe(500);
   });
 
   it("accepts www and bare storefront origins on the configured API origin", async () => {
@@ -128,7 +136,7 @@ describe("paid documents", () => {
       const response = await worker.fetch(new Request(`${API_BASE}/api/checkout`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Origin: origin },
-        body: JSON.stringify({ documentId: "guide" })
+        body: JSON.stringify({ documentId: "sharedGuide" })
       }), testEnv({ API_URL: API_BASE, PAYMENT_LINK_URL: "https://buy.stripe.com/test_abc" }));
       expect(response.status).toBe(200);
       expect(response.headers.get("Access-Control-Allow-Origin")).toBe(origin);
@@ -152,7 +160,8 @@ describe("paid documents", () => {
   });
 
   it("fulfills payment-link sessions from client_reference_id and reports status without a token", async () => {
-    await env.DOCUMENTS.put("private/guide.pdf", "PDF content");
+    session.client_reference_id = "sharedGuide";
+    await env.DOCUMENTS.put("private/shared-guide.pdf", "PDF content");
     expect((await sendEvent("checkout.session.completed", { id: sessionId })).status).toBe(200);
     const intent = await env.DB.prepare(
       "SELECT success_expires_at, success_token_hash, status FROM checkout_intents WHERE session_id = ?"
@@ -174,6 +183,12 @@ describe("paid documents", () => {
     const file = await worker.fetch(new Request(recovery.downloadUrl), testEnv());
     expect(file.status).toBe(200);
     expect(await file.text()).toBe("PDF content");
+  });
+
+  it("does not fulfill a per-document Price through the shared Payment Link", async () => {
+    expect((await sendEvent("checkout.session.completed", { id: sessionId })).status).toBe(500);
+    expect(await (await call("/api/purchase-status", { sessionId })).json()).toEqual({ status: "pending" });
+    expect(queue).not.toHaveBeenCalled();
   });
 
   it("does not fulfill a payment-link session with an unknown client_reference_id", async () => {
@@ -238,6 +253,8 @@ describe("paid documents", () => {
     const file = await worker.fetch(new Request(status.downloadUrl), testEnv());
     expect(file.status).toBe(200);
     expect(file.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(file.headers.get("Content-Type")).toBe("application/pdf");
+    expect(file.headers.get("Content-Disposition")).toBe('attachment; filename="Test Guide.pdf"');
     expect(await file.text()).toBe("PDF content");
 
     const purchaseId = queue.mock.calls[0][0].purchaseId;
@@ -256,6 +273,24 @@ describe("paid documents", () => {
     expect((await sendEvent("charge.refunded", { refunded: true, payment_intent: "pi_123" }, "evt_refund")).status).toBe(200);
     expect((await call("/api/recovery", { token: recoveryToken })).status).toBe(403);
     expect((await worker.fetch(new Request(status.downloadUrl), testEnv())).status).toBe(403);
+  });
+
+  it("downloads ZIP purchases with their stored content type and extension", async () => {
+    const successToken = await startCheckout();
+    await env.DB.prepare(
+      "UPDATE checkout_intents SET title = ?, object_key = ? WHERE session_id = ?"
+    ).bind("Test Kit", "private/guide.zip", sessionId).run();
+    await env.DOCUMENTS.put("private/guide.zip", "ZIP content", {
+      httpMetadata: { contentType: "application/zip" }
+    });
+    expect((await sendEvent("checkout.session.completed", { id: sessionId })).status).toBe(200);
+
+    const status = await (await call("/api/purchase-status", { sessionId, token: successToken })).json();
+    const file = await worker.fetch(new Request(status.downloadUrl), testEnv());
+    expect(file.status).toBe(200);
+    expect(file.headers.get("Content-Type")).toBe("application/zip");
+    expect(file.headers.get("Content-Disposition")).toBe('attachment; filename="Test Kit.zip"');
+    expect(await file.text()).toBe("ZIP content");
   });
 
   it("retries enqueue failures without creating another purchase", async () => {

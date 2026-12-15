@@ -222,9 +222,10 @@ test("Jekyll purchase disclosure is linked and document cards remain public or p
   const freeDocuments = catalog.match(/^- title:/gm) ?? [];
   const paidDocuments = catalog.match(/^  payment_required: true$/gm) ?? [];
   assert.equal(freeDocuments.length, 4);
-  assert.equal(paidDocuments.length, 1);
+  assert.equal(paidDocuments.length, 2);
   assert.doesNotMatch(documents, /href="#"/);
   assert.match(catalog, /id: complete-receipt-capture-checklist/);
+  assert.match(catalog, /id: paper-to-digital-task-kit/);
   assert.match(catalog, /^  price: "16\.28"$/m);
   assert.match(catalog, /^  msrp: "27\.00"$/m);
   assert.match(documents, /Price: \$\{\{ document\.price \| escape \}\} USD/);
