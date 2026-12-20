@@ -156,10 +156,10 @@ description: A profile page showcasing Nkosi Dilworth’s 22+ years of software 
           <span class="text-brand-green font-bold tracking-[0.2em] uppercase text-xs block mb-4">Contact</span>
           <h2 class="text-4xl font-bold italic mb-8">Let’s build something enduring.</h2>
           <a href="https://ask.boundless-tallawah.com/prospect" target="_blank" rel="noopener noreferrer" class="group block p-6 rounded-xl bg-brand-gold text-primary hover:bg-secondary-fixed transition-colors">
-            <p class="text-xs font-bold tracking-[0.2em] uppercase mb-3">Tell us what you need</p>
+            <p class="text-xs font-bold tracking-[0.2em] uppercase mb-3">Tell Us What You Need</p>
             <p class="font-headline text-2xl md:text-3xl font-bold italic leading-snug mb-4">Have a bold idea that needs resilient, beautifully engineered technology?</p>
             <span class="inline-flex items-center gap-2 font-semibold">
-              Get in touch
+              Get In Touch
               <span class="material-symbols-outlined transition-transform duration-300 group-hover:translate-x-1">arrow_forward</span>
             </span>
           </a>
